@@ -79,6 +79,12 @@ docs/writing-conventions.md    how everything in this project is written
 docs/brand/                design tokens and logo files, the frontend's source of truth
 ```
 
+## Working on version 2
+
+Stories live in the Jira project SCRUM. Branch names, pull request rules, the CI
+checks and where new code goes are in `docs/CONTRIBUTING.md`. Pull requests into
+`main` run `.github/workflows/ci.yml`.
+
 ## Frontend
 
 `frontend/` is a React 19 + Vite + TypeScript SPA, not yet a separate repo (see

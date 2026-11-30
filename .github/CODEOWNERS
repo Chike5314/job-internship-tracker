@@ -1,0 +1,8 @@
+# Infrastructure and AI belong to Chike. Add each teammate's GitHub username on
+# the lines below once they have repository access, then turn on "Require review
+# from Code Owners" in the branch rule for main.
+*                              @Chike5314
+/infrastructure/               @Chike5314
+/src/handlers/ai_service/      @Chike5314
+# /frontend/                   @<Makane's GitHub username>
+# /src/handlers/               @<John's GitHub username>
