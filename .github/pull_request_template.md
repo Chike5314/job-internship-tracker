@@ -1,18 +1,42 @@
 ## What this changes
 
-<!-- One or two sentences. Name the requirement ids (for example FR-15.2) when the change implements one. -->
+<!-- Two or three sentences on what changed and why. -->
 
 Jira: SCRUM-
+Requirements: <!-- for example FR-15.2, FR-15.5 -->
 
 ## How it was checked
 
-- [ ] `python -m pytest` passes
-- [ ] `cdk synth` passes (infrastructure changes)
+<!-- Paste the command and its result. Mark what applies. -->
+
+- [ ] `python -m pytest`
+- [ ] `npx aws-cdk@2 synth --quiet` (infrastructure changes)
 - [ ] `tests/test_route_surface.py` passes (any route added or changed)
-- [ ] Runs on dev (note the stack or URL)
-- [ ] Docs updated (`CLAUDE.md` when a decision changes, requirement ids in comments)
+- [ ] Frontend: lint, typecheck, `npm test`, `npm run build` (frontend changes)
+- [ ] Tried on the development account or locally (say which, and what you did)
 
-## Review
+**Not verified:** <!-- anything you could not check, or "nothing" -->
 
-- [ ] The reviewer works in a different area from the author
-- [ ] The branch is named `SCRUM-<number>-short-title`
+## Screens
+
+<!-- Frontend changes: a screenshot or short recording at phone width and desktop width. Delete this section otherwise. -->
+
+## Risk and deployment
+
+- [ ] No table, bucket, user pool or identity provider is deleted or replaced
+- [ ] `cdk.json` context values, including the Google provider, are unchanged
+- [ ] No new permission wider than the function needs
+- [ ] Nothing here needs a manual step after deployment (if it does, list it below)
+
+<!-- Manual steps, new context values, or rollback notes. -->
+
+## Before you request a review
+
+- [ ] The branch is named `SCRUM-<number>-short-title` and the title starts with the same key
+- [ ] This pull request implements one story and nothing else
+- [ ] I read every changed line, including any written by an AI tool
+- [ ] Docs changed where a decision changed (`CLAUDE.md`, `docs/`)
+- [ ] No secrets, `.env` files or `cdk.out/` are committed
+- [ ] No em dashes in comments, documents or interface text
+
+**AI assistance:** <!-- for example "Written with Claude Code, reviewed by <name>", or "None" -->
