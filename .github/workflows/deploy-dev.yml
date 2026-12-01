@@ -1,0 +1,83 @@
+name: Deploy dev
+
+# Continuous delivery to the development account. It starts after CI has passed on
+# a commit that reached main, then waits for the reviewer set on the "dev"
+# environment before it touches AWS. The frontend is not part of this workflow:
+# Amplify Hosting builds it from main on its own (docs/CICD.md).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# One deployment at a time, and a running deployment is never cancelled halfway.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy backend stacks
+    # Skips quietly until AWS_DEPLOY_ROLE_ARN is set (docs/CICD.md, step 2), and
+    # skips a main commit whose CI run failed.
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 30
+    env:
+      AWS_REGION: us-east-1
+      # The commit CI approved, not whatever main points at by now.
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pip install -r requirements.txt
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: github-deploy-dev
+
+      - name: Show what will change
+        run: npx --yes aws-cdk@2 diff --all --no-color 2>&1 | tee diff.txt
+
+      # The two ways a deploy has damaged this project before: the Google
+      # provider vanishing when its cdk.json values are dropped, and a resource
+      # that holds data being deleted. Both stop the run for a person to look.
+      - name: Refuse to delete durable resources
+        run: |
+          if grep -E '^\[-\] AWS::(DynamoDB::Table|S3::Bucket|Cognito::UserPool|Cognito::UserPoolIdentityProvider)' diff.txt; then
+            echo "::error::This deploy would delete a durable resource. Review diff.txt in the job log."
+            exit 1
+          fi
+
+      - name: Deploy
+        run: npx --yes aws-cdk@2 deploy --all --require-approval never --outputs-file outputs.json
+
+      - name: Smoke test
+        run: python scripts/smoke_test.py outputs.json
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy dev"
+            echo "Commit: \`${DEPLOY_SHA}\`"
+            echo "Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
