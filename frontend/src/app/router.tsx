@@ -8,6 +8,7 @@ import { SignInPage } from '@/features/auth/SignInPage'
 import { SignUpPage } from '@/features/auth/SignUpPage'
 import { ConfirmSignUpPage } from '@/features/auth/ConfirmSignUpPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
+import { TeamInvitationAcceptPage } from '@/features/auth/TeamInvitationAcceptPage'
 import { BrowsePostingsPage } from '@/features/postings/BrowsePostingsPage'
 import { PostingDetailPage } from '@/features/postings/PostingDetailPage'
 import { ApplyPage } from '@/features/apply/ApplyPage'
@@ -24,9 +25,12 @@ import { CompanyApplicantsPage } from '@/features/company/CompanyApplicantsPage'
 import { CompanyInterviewsPage } from '@/features/company/CompanyInterviewsPage'
 import { CompanyAnalyticsPage } from '@/features/company/CompanyAnalyticsPage'
 import { CompanyProfilePage } from '@/features/company/CompanyProfilePage'
+import { ApplicantDiscoveryPage } from '@/features/company/ApplicantDiscoveryPage'
 import { AdminOverviewPage } from '@/features/admin/AdminOverviewPage'
 import { AdminCompaniesPage } from '@/features/admin/AdminCompaniesPage'
 import { AdminPostingsPage } from '@/features/admin/AdminPostingsPage'
+import { AdminPartnersPage } from '@/features/admin/AdminPartnersPage'
+import { PartnerVerificationPage } from '@/features/partner/PartnerVerificationPage'
 import { AppShell } from './AppShell'
 import { FocusLayout } from './FocusLayout'
 import { CompanyShell } from './CompanyShell'
@@ -126,7 +130,7 @@ export const router = createBrowserRouter([
     // destination under /company is for recruiters and admins, so the check
     // belongs where the branch starts.
     element: (
-      <RequireGroup group="Recruiters">
+      <RequireGroup group="Companies">
         <CompanyShell />
       </RequireGroup>
     ),
@@ -137,6 +141,7 @@ export const router = createBrowserRouter([
       { path: '/company/postings/:jobId/pipeline', element: <PipelinePage /> },
       { path: '/company/postings/:jobId/applications/:applicationId', element: <ApplicationReviewPage /> },
       { path: '/company/applicants', element: <CompanyApplicantsPage /> },
+      { path: '/company/discover', element: <ApplicantDiscoveryPage /> },
       // The selected person sits in the path rather than a query string, so a
       // candidate is a link somebody can send.
       { path: '/company/applicants/:applicantId', element: <CompanyApplicantsPage /> },
@@ -159,14 +164,26 @@ export const router = createBrowserRouter([
     children: [
       { path: '/admin', element: <AdminOverviewPage /> },
       { path: '/admin/companies', element: <AdminCompaniesPage /> },
+      { path: '/admin/partners', element: <AdminPartnersPage /> },
       { path: '/admin/postings', element: <AdminPostingsPage /> },
+    ],
+  },
+  {
+    element: (
+      <RequireGroup group="TalentPartners">
+        <FocusLayout />
+      </RequireGroup>
+    ),
+    errorElement: <RouteErrorPage />,
+    children: [
+      { path: '/partner/verification', element: <PartnerVerificationPage /> },
     ],
   },
   {
     // The posting editor is one sitting's work as well, so it leaves the rail
     // and the search bar behind and brings its own header and steps.
     element: (
-      <RequireGroup group="Recruiters">
+      <RequireGroup group="Companies">
         <FocusLayout />
       </RequireGroup>
     ),
@@ -209,6 +226,10 @@ export const router = createBrowserRouter([
             <ResetPasswordPage />
           </RedirectIfSignedIn>
         ),
+      },
+      {
+        path: '/team-invitations/:token/accept',
+        element: <TeamInvitationAcceptPage />,
       },
     ],
   },

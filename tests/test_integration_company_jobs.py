@@ -5,10 +5,11 @@ writes and the ownership checks are all genuinely exercised.
 """
 import pytest
 
-from conftest import call
+from conftest import add_verification_documents, call
+from common import team
 
 APPLICANT = ("Applicants",)
-RECRUITER = ("Recruiters",)
+RECRUITER = ("Companies",)
 ADMIN = ("Admins",)
 
 
@@ -35,12 +36,31 @@ def register(company_id="co_1", name="Acme Engineering"):
             "companyName": name,
             "contactEmail": f"{company_id}@example.com",
             "companyWebsiteUrl": "https://acme.example.com",
+            "rccmNumber": "RC/DLA/2026/B/1234",
+            "niu": "M012345678901A",
             "officeAddress": "12 Rue Principale, Douala",
         },
     )
 
 
 def verify(company_id="co_1", status="VERIFIED"):
+    document_ids = (
+        add_verification_documents(company_handler(), company_id, company_id)
+        if status in ("VERIFIED", "REJECTED")
+        else []
+    )
+    body = {
+        "verificationStatus": status,
+        "note": "Checked the website.",
+    }
+    if status in ("VERIFIED", "REJECTED"):
+        body["documentDecisions"] = [
+            {
+                "documentId": document_id,
+                "decision": "APPROVED" if status == "VERIFIED" else "REJECTED",
+            }
+            for document_id in document_ids
+        ]
     return call(
         company_handler(),
         "PATCH",
@@ -48,11 +68,11 @@ def verify(company_id="co_1", status="VERIFIED"):
         user="admin_1",
         groups=ADMIN,
         path={"id": company_id},
-        body={"verificationStatus": status, "note": "Checked the website."},
+        body=body,
     )
 
 
-def create_posting(company_id="co_1", **overrides):
+def create_posting(company_id="co_1", user_id=None, **overrides):
     body = {
         "title": "Backend Engineer",
         "description": "Build and run the platform services.",
@@ -66,7 +86,7 @@ def create_posting(company_id="co_1", **overrides):
         jobs_handler(),
         "POST",
         "/jobs",
-        user=company_id,
+        user=user_id or company_id,
         groups=RECRUITER,
         body=body,
     )
@@ -99,6 +119,8 @@ def test_website_must_be_https(aws):
             "companyName": "Acme",
             "contactEmail": "co@example.com",
             "companyWebsiteUrl": "http://acme.example.com",
+            "rccmNumber": "RC/DLA/2026/B/1234",
+            "niu": "M012345678901A",
         },
     )
     assert status == 400
@@ -180,6 +202,93 @@ def test_a_verified_company_can_publish(aws):
         path={"id": created["job"]["jobId"]},
         body={"postingStatus": "PUBLISHED"},
     )
+    assert status == 200
+    assert payload["job"]["postingStatus"] == "PUBLISHED"
+
+
+def test_closed_posting_cannot_be_republished_before_company_verification(aws):
+    register()
+    _, created = create_posting()
+    job_id = created["job"]["jobId"]
+    call(
+        jobs_handler(),
+        "PATCH",
+        "/jobs/{id}",
+        user="co_1",
+        groups=RECRUITER,
+        path={"id": job_id},
+        body={"postingStatus": "CLOSED"},
+    )
+
+    status, payload = call(
+        jobs_handler(),
+        "PATCH",
+        "/jobs/{id}",
+        user="co_1",
+        groups=RECRUITER,
+        path={"id": job_id},
+        body={"postingStatus": "PUBLISHED"},
+    )
+
+    assert status == 403
+    assert "verified" in payload["error"]["message"]
+
+
+@pytest.mark.parametrize("status", ["PENDING_VERIFICATION", "REJECTED"])
+@pytest.mark.parametrize("member_role", ["OWNER", "RECRUITER"])
+def test_unverified_owner_and_recruiter_cannot_publish(aws, status, member_role):
+    register()
+    if status == "REJECTED":
+        verify(status=status)
+    user_id = "co_1"
+    if member_role == "RECRUITER":
+        user_id = "recruiter_1"
+        team.ensure_member(
+            "co_1",
+            user_id,
+            role=team.RECRUITER,
+            invited_email="recruiter_1@example.com",
+            invited_by="co_1",
+        )
+
+    _, created = create_posting(user_id=user_id)
+    assert created["job"]["postingStatus"] == "DRAFT"
+    status_code, payload = call(
+        jobs_handler(),
+        "PATCH",
+        "/jobs/{id}",
+        user=user_id,
+        groups=RECRUITER,
+        path={"id": created["job"]["jobId"]},
+        body={"postingStatus": "PUBLISHED"},
+    )
+
+    assert status_code == 403
+    assert "verified" in payload["error"]["message"]
+
+
+def test_verified_recruiter_can_publish(aws):
+    register()
+    verify()
+    team.ensure_member(
+        "co_1",
+        "recruiter_1",
+        role=team.RECRUITER,
+        invited_email="recruiter_1@example.com",
+        invited_by="co_1",
+    )
+    _, created = create_posting(user_id="recruiter_1")
+
+    status, payload = call(
+        jobs_handler(),
+        "PATCH",
+        "/jobs/{id}",
+        user="recruiter_1",
+        groups=RECRUITER,
+        path={"id": created["job"]["jobId"]},
+        body={"postingStatus": "PUBLISHED"},
+    )
+
     assert status == 200
     assert payload["job"]["postingStatus"] == "PUBLISHED"
 

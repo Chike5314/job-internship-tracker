@@ -21,7 +21,7 @@ export function AccountMenu({ identity }: { identity: Identity }) {
   const anchorRef = useRef<HTMLDivElement>(null)
   const { signOut } = useAuth()
   const { preference, setPreference } = useTheme()
-  const company = identity.groups.includes('Recruiters')
+  const company = identity.groups.includes('Companies')
   const navigate = useNavigate()
   // The CV library belongs to an applicant; anyone else following the link
   // would only be sent back to their own home.

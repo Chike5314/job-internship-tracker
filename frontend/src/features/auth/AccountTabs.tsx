@@ -1,17 +1,19 @@
 import { useSearchParams } from 'react-router-dom'
 import styles from './authPanel.module.css'
 
-export type Account = 'applicant' | 'company'
+export type Account = 'applicant' | 'company' | 'partner'
 
 /** The account kind lives in the query, so a link can open either side of the
  *  screen directly and a reload keeps the viewer where they were. */
 export function useAccount(): [Account, (next: Account) => void] {
   const [params, setParams] = useSearchParams()
-  const account: Account = params.get('account') === 'company' ? 'company' : 'applicant'
+  const requested = params.get('account')
+  const account: Account =
+    requested === 'company' || requested === 'partner' ? requested : 'applicant'
 
   function set(next: Account) {
     const updated = new URLSearchParams(params)
-    if (next === 'company') updated.set('account', 'company')
+    if (next !== 'applicant') updated.set('account', next)
     else updated.delete('account')
     setParams(updated, { replace: true })
   }
@@ -20,7 +22,7 @@ export function useAccount(): [Account, (next: Account) => void] {
 }
 
 /**
- * The two kinds of account, named by what the person is here to do rather than
+ * The account kinds, named by what the person is here to do rather than
  * by the role the system files them under.
  */
 export function AccountTabs({
@@ -49,6 +51,15 @@ export function AccountTabs({
         onClick={() => onChange('company')}
       >
         I'm hiring
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={account === 'partner'}
+        className={[styles.tab, account === 'partner' ? styles.tabActive : ''].join(' ')}
+        onClick={() => onChange('partner')}
+      >
+        I connect candidates
       </button>
     </div>
   )

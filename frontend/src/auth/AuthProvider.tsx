@@ -17,6 +17,7 @@ import {
   signOutLocally,
   signUpApplicant,
   signUpCompany,
+  signUpTalentPartner,
   type Identity,
 } from './authApi'
 
@@ -28,6 +29,7 @@ interface AuthContextValue {
   signIn: typeof signInWithPassword
   signUp: typeof signUpApplicant
   signUpCompany: typeof signUpCompany
+  signUpTalentPartner: typeof signUpTalentPartner
   confirmSignUp: typeof confirmSignUpWithCode
   resendCode: typeof resendCode
   signOut: () => Promise<void>
@@ -88,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: signInWithPassword,
       signUp: signUpApplicant,
       signUpCompany,
+      signUpTalentPartner,
       confirmSignUp: confirmSignUpWithCode,
       resendCode,
       signOut,

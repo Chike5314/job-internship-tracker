@@ -124,6 +124,27 @@ export async function signUpCompany(params: {
   return { nextStep: result.nextStep.signUpStep }
 }
 
+export async function signUpTalentPartner(params: {
+  email: string
+  password: string
+  displayName: string
+}): Promise<{ nextStep: string }> {
+  const accountType: AccountType = 'talent_partner'
+  const result = await signUp({
+    username: params.email,
+    password: params.password,
+    options: {
+      userAttributes: {
+        email: params.email,
+        name: params.displayName,
+        'custom:accountType': accountType,
+      },
+      autoSignIn: true,
+    },
+  })
+  return { nextStep: result.nextStep.signUpStep }
+}
+
 export async function confirmSignUpWithCode(params: { email: string; code: string }): Promise<void> {
   const result = await confirmSignUp({ username: params.email, confirmationCode: params.code })
   // The pool auto-verifies email and the POST_CONFIRMATION trigger (which

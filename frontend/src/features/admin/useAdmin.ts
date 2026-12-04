@@ -7,7 +7,8 @@ import {
   setCompanyStatus,
   type NewCompanyAccount,
 } from '@/api/admin'
-import { getCompanyAnalytics, updateJob } from '@/api/company'
+import { getCompanyAnalytics, listVerificationDocuments, updateJob } from '@/api/company'
+import type { VerificationDocumentDecision } from '@/api/company'
 import type { CompanySnippet, JobSummary } from '@/api/types'
 import type { VerificationStatus } from '@/api/enums'
 import { queryKeys } from '@/api/queryKeys'
@@ -58,13 +59,32 @@ export function useCompanyPostings(companyId: string | undefined) {
   })
 }
 
+/** Admin-only access to the evidence shown in the company review drawer. */
+export function useAdminVerificationDocuments(companyId: string | undefined) {
+  const isAdmin = useIsAdmin()
+  return useQuery({
+    queryKey: queryKeys.admin.verificationDocuments(companyId ?? ''),
+    queryFn: () => listVerificationDocuments(companyId as string),
+    enabled: isAdmin && Boolean(companyId),
+    staleTime: 30_000,
+    retry: false,
+  })
+}
+
 /** A decision on a company. Every admin list and count may move, so all of
  *  them are read again. */
 export function useSetCompanyStatus() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ companyId, ...params }: { companyId: string; verificationStatus: VerificationStatus; note?: string }) =>
-      setCompanyStatus(companyId, params),
+    mutationFn: ({
+      companyId,
+      ...params
+    }: {
+      companyId: string
+      verificationStatus: VerificationStatus
+      note?: string
+      documentDecisions?: VerificationDocumentDecision[]
+    }) => setCompanyStatus(companyId, params),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin'] })
       // A suspension takes postings off the public listing.

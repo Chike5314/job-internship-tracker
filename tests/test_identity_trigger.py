@@ -10,18 +10,23 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from handlers.identity_service.handler import (  # noqa: E402
     APPLICANTS,
-    RECRUITERS,
+    COMPANIES,
+    TALENT_PARTNERS,
     _intended_group,
 )
 
 
-def test_a_company_sign_up_goes_to_recruiters():
+def test_a_company_sign_up_goes_to_companies():
     for marker in ("company", "recruiter", "employer", "Company", " COMPANY "):
-        assert _intended_group({"custom:accountType": marker}) == RECRUITERS
+        assert _intended_group({"custom:accountType": marker}) == COMPANIES
 
 
 def test_an_individual_sign_up_goes_to_applicants():
     assert _intended_group({"custom:accountType": "individual"}) == APPLICANTS
+
+
+def test_a_talent_partner_sign_up_goes_to_talent_partners():
+    assert _intended_group({"custom:accountType": "talent_partner"}) == TALENT_PARTNERS
 
 
 def test_a_missing_marker_defaults_to_applicants():

@@ -23,6 +23,10 @@ def interview_id() -> str:
     return new_id("int")
 
 
+def company_id() -> str:
+    return new_id("company")
+
+
 def applicant_job_key(applicant_id: str, job_id_value: str) -> str:
     """The uniqueness key behind FR-5.3.
 

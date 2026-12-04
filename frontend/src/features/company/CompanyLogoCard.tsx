@@ -18,9 +18,11 @@ import styles from './CompanyLogoCard.module.css'
 export function CompanyLogoCard({
   companyName,
   logoUrl,
+  canWrite = true,
 }: {
   companyName: string
   logoUrl?: string
+  canWrite?: boolean
 }) {
   const [status, setStatus] = useState<FileDropStatus>({ kind: 'idle' })
   const update = useUpdateCompany()
@@ -66,12 +68,16 @@ export function CompanyLogoCard({
           Optional. It appears beside your postings and in the applicant's list. Square works best,
           and anything above about 200px is enough.
         </p>
-        <FileDrop
-          accept=".png,.jpg,.jpeg"
-          help="PNG or JPG, up to 10 MB."
-          status={status}
-          onSelect={onSelect}
-        />
+        {canWrite ? (
+          <FileDrop
+            accept=".png,.jpg,.jpeg"
+            help="PNG or JPG, up to 10 MB."
+            status={status}
+            onSelect={onSelect}
+          />
+        ) : (
+          <p className={['t-caption', styles.muted].join(' ')}>Your Viewer role cannot change the logo.</p>
+        )}
         {logoUrl && (
           <p className={['t-caption', styles.muted].join(' ')}>
             <Icon name="info" size={14} /> Uploading a new one replaces what applicants see. The

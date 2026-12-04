@@ -10,8 +10,9 @@ from typing import Any, Dict, List
 from common.errors import ForbiddenError, UnauthorizedError
 
 APPLICANTS = "Applicants"
-RECRUITERS = "Recruiters"
+COMPANIES = "Companies"
 ADMINS = "Admins"
+TALENT_PARTNERS = "TalentPartners"
 
 
 @dataclass(frozen=True)
@@ -26,12 +27,16 @@ class Caller:
         return APPLICANTS in self.groups
 
     @property
-    def is_recruiter(self) -> bool:
-        return RECRUITERS in self.groups
+    def is_company(self) -> bool:
+        return COMPANIES in self.groups
 
     @property
     def is_admin(self) -> bool:
         return ADMINS in self.groups
+
+    @property
+    def is_talent_partner(self) -> bool:
+        return TALENT_PARTNERS in self.groups
 
     def require(self, *groups: str) -> None:
         if not any(g in self.groups for g in groups):

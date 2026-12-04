@@ -7,24 +7,37 @@ Serverless AWS backend. AWS CDK in Python, Lambda handlers in Python 3.12.
 Product brand name is Offerline. Positioning line: "Opportunity, organized.
 Success, accelerated." Tagline: "Real Opportunities. Right Here."
 
-Governing document: the Software Requirements Specification. Two copies exist,
-both in the folder above this repository:
-
-- `Job_Internship_Tracker_SRS_v1.5.docx` is the working copy, 46 pages. This is
-  the authority. Requirement identifiers in code comments, such as FR-5.2, refer
-  to it.
-- `Job_Internship_Tracker_SRS_Submission_v1.2.docx` is a condensed 9 page copy
-  for academic submission. Both must be kept in step when a requirement changes.
+Governing document: `docs/Offerline_SRS_v2.2.pdf`. The v2.0 DOCX and the v1.5
+working copy and v1.2 submission copy are retained as historical references.
+Requirement identifiers in code comments, such as FR-16.3, refer to the current
+SRS.
 
 ## Status
 
-The backend is feature complete against the SRS and is deployed to a
-development account: AWS account `400294419066`, region `us-east-1`, stacks
+The version 1 backend is feature complete and deployed to a development account:
+AWS account `400294419066`, region `us-east-1`, stacks
 `jiat-dev-persistence` and `jiat-dev-application`. `scripts/seed.py` has run
 against it twice, confirming idempotency, and populated it with a verified
 company, three published postings, two applicants with CVs, and five
 applications spread across the pipeline including one scheduled interview.
-Everything has been verified by `cdk synth` and by 150 tests.
+Version 2 work includes company team membership and the FR-16.1 to FR-16.3
+company verification flow, company Admin review and the verified-only posting
+gate, plus talent-partner registration and evidence review. Company and partner
+review decisions are written atomically with item and overall audit metadata.
+Pre-screen results currently carry `NOT_RUN` until document extraction is
+connected. Draft postings remain available before company verification.
+
+The legacy company migration is implemented in
+`scripts/migrate_legacy_companies.py`. Company runtime data uses the new
+`Organisations` table, preserving each existing `companyId` as
+`organisationId`; all company authorization uses the Cognito `Companies` group.
+The migration has synthetic dry-run, apply, rollback and idempotency tests. It
+has not been deployed or run against a production-shaped snapshot. Read
+`docs/legacy-company-migration.md` before deploying: the sanitized snapshot
+dry-run is a required sign-off, the CLI requires an explicit v1 timestamp
+cutoff, and company traffic must stay paused through the staged rollout.
+`Recruiters` remains provisioned as an empty rollback group during the
+transition window.
 
 Cognito hosted UI: `https://jiat-dev.auth.us-east-1.amazoncognito.com`. The app
 client only allows the authorization code OAuth flow with callback
@@ -104,6 +117,13 @@ the only recruiter view organised by person rather than by posting, which is
 what makes a repeat applicant visible at all; it is a two-pane list and detail
 like the applicant side's applications page, with the selected person in the
 path so a candidate is a link somebody can send.
+
+Talent partners register as an independent recruiter, an agency or a placement
+office. They upload the evidence appropriate to that type and track item-level
+Admin review on `/partner/verification`. The Admin queue at `/admin/partners`
+shows evidence, pre-screen status and findings, records per-item decisions, and
+sets the overall verification status. Independent recruiters have an Admin
+identity checklist item and do not upload an identity image.
 
 One application is read in two places: the drawer over the pipeline board for
 a quick look, and `ApplicationReviewPage` at
@@ -195,18 +215,64 @@ Two things worth knowing before touching this code again:
 - Admin capability: verify, reject, suspend, list by status, create a company
   account directly, and a platform overview. Moderation decisions append to a
   history rather than overwriting.
+- Company verification: RCCM and NIU are stored on the company record, and
+  Owners upload evidence under `company-verification/<companyId>/...`.
+  Platform Admins and company Owners receive backend-authorized presigned reads.
+- Company publication: Owners and Recruiters may save drafts before
+  verification. Every transition to `PUBLISHED` requires status `VERIFIED`,
+  including reopening a closed posting.
+- Talent-partner verification: the `TalentPartners` group, registration and
+  evidence routes, private evidence reads, Admin review queue, item checklist,
+  partner-type approval requirements, and atomic overall/item decisions.
 - Company interview calendar on a sparse GSI.
-- 150 tests in two layers: unit tests over the pure rules, and integration tests
+- 314 tests in two layers: unit tests over the pure rules, and integration tests
   running the real handlers against moto with DynamoDB and its indexes, S3, SQS,
   SNS, SES and Cognito standing up in process.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest                        # everything, about 20 seconds
-python -m pytest -m "not integration"   # fast pass, under a second
+python -m pytest                        # everything
+python -m pytest -m "not integration"   # unit tests
 ```
 
 ## Decisions that shape the code
+
+### Company organisation membership
+
+Version 2 team accounts use a separate Members DynamoDB table with a composite
+key of `companyId` and `userId`, plus `UserMembershipIndex` for reverse lookup.
+The row stores `role` as `OWNER`, `RECRUITER`, or `VIEWER`, and `status` as
+`INVITED`, `ACTIVE`, or `REMOVED`.
+
+Pre-version-2 company records are copied by the migration command, with the
+original login assigned as the active Owner. The `companyId` remains unchanged
+across Organisations, postings and applications. Runtime lazy membership
+migration can add the original login as Owner when an Organisation row already
+exists without its membership. Admin-created companies receive an organisation
+identifier and an Owner membership for the new company login.
+
+Team authorization is resolved in `src/common/team.py`, not from a Cognito
+group alone. All company team members hold the Companies group; Owners and
+Recruiters may perform writes, while Viewers may read postings, pipelines,
+applications, analytics, and interviews. Non-members receive a 403.
+
+`protect_last_owner`, `change_member_role`, and `remove_member` preserve the
+FR-15.5 rule that a company always retains at least one Owner. Frontend role
+guards hide write controls for Viewers, while backend checks remain authoritative.
+
+### Team invitations
+
+FR-15.3 team invitations use a separate Invitations DynamoDB table. Each invite
+contains a SHA-256 token hash, organisation identifier, invited email, role,
+expiry, and lifecycle status. The raw token is generated with
+`secrets.token_urlsafe(32)`, sent only in the SES email link, and never stored.
+Invites expire after seven days and become active membership only after acceptance
+from the Cognito account whose email matches the invite.
+
+FR-15.4 role changes and removals update the live Members row. Backend handlers
+resolve membership from DynamoDB on every protected request, so a removed member
+or a member demoted to Viewer loses organisation access immediately. The existing
+last-Owner guard blocks removal and demotion of the final Owner.
 
 Change any of these only deliberately. Each one was argued through and several
 reverse an earlier approach.

@@ -48,6 +48,15 @@ export function CvLibraryPage() {
                   <ButtonLink variant="quiet" to="/postings">
                     Use in an application
                   </ButtonLink>
+                  {cv.parsedSuggestions && (
+                    <button
+                      type="button"
+                      style={{ marginLeft: 'var(--space-2)' }}
+                      onClick={() => window.open(`/profile/cvs/${cv.cvId}/suggestions`, "_blank")}
+                    >
+                      Review suggestions
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

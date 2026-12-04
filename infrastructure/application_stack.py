@@ -79,7 +79,12 @@ class ApplicationStack(cdk.Stack):
         common_env = {
             "STAGE": config.stage,
             "USERS_TABLE": persistence.users_table.table_name,
-            "COMPANIES_TABLE": persistence.companies_table.table_name,
+            "ORGANISATIONS_TABLE": persistence.organisations_table.table_name,
+            "MEMBERS_TABLE": persistence.members_table.table_name,
+            "TEAM_INVITATIONS_TABLE": persistence.invitations_table.table_name,
+            "VERIFICATION_DOCUMENTS_TABLE": persistence.verification_documents_table.table_name,
+            "PARTNERS_TABLE": persistence.partners_table.table_name,
+            "PARTNER_VERIFICATION_ITEMS_TABLE": persistence.partner_verification_items_table.table_name,
             "JOBS_TABLE": persistence.jobs_table.table_name,
             "APPLICATIONS_TABLE": persistence.applications_table.table_name,
             "NOTIFICATIONS_TABLE": persistence.notifications_table.table_name,
@@ -90,6 +95,7 @@ class ApplicationStack(cdk.Stack):
             "USER_POOL_ID": persistence.user_pool.user_pool_id,
             "PARSING_SECRET_ARN": persistence.parsing_secret.secret_arn,
             "ALLOWED_ORIGINS": ",".join(config.allowed_origins),
+            "TEAM_INVITATION_BASE_URL": config.team_invitation_base_url,
             "POWERTOOLS_LOG_LEVEL": "INFO" if config.is_production else "DEBUG",
         }
 
@@ -124,6 +130,9 @@ class ApplicationStack(cdk.Stack):
         self.company_fn = make_function(
             "company-service", "handlers.company_service.handler.lambda_handler"
         )
+        self.partner_fn = make_function(
+            "partner-service", "handlers.partner_service.handler.lambda_handler"
+        )
         self.jobs_fn = make_function(
             "jobs-service", "handlers.jobs_service.handler.lambda_handler",
             timeout_seconds=60,
@@ -146,6 +155,7 @@ class ApplicationStack(cdk.Stack):
         api_functions = [
             self.auth_fn,
             self.company_fn,
+            self.partner_fn,
             self.jobs_fn,
             self.application_fn,
             self.notification_fn,
@@ -155,22 +165,37 @@ class ApplicationStack(cdk.Stack):
         # Permissions, granted narrowly per function
         # ------------------------------------------------------------------
         users = persistence.users_table
-        companies = persistence.companies_table
+        organisations = persistence.organisations_table
+        members = persistence.members_table
+        invitations = persistence.invitations_table
+        verification_documents = persistence.verification_documents_table
+        partners = persistence.partners_table
+        partner_verification_items = persistence.partner_verification_items_table
         jobs = persistence.jobs_table
         applications = persistence.applications_table
         notifications = persistence.notifications_table
         bucket = persistence.documents_bucket
 
         users.grant_read_write_data(self.auth_fn)
-        companies.grant_read_write_data(self.auth_fn)
+        organisations.grant_read_write_data(self.auth_fn)
+        members.grant_read_data(self.auth_fn)
         bucket.grant_put(self.auth_fn)
         bucket.grant_read(self.auth_fn)
 
-        companies.grant_read_write_data(self.company_fn)
+        organisations.grant_read_write_data(self.company_fn)
+        members.grant_read_write_data(self.company_fn)
+        invitations.grant_read_write_data(self.company_fn)
         jobs.grant_read_write_data(self.company_fn)
         users.grant_read_data(self.company_fn)
         notifications.grant_read_write_data(self.company_fn)
         applications.grant_read_data(self.company_fn)
+        verification_documents.grant_read_write_data(self.company_fn)
+        self.company_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:GetObject", "s3:PutObject"],
+                resources=[bucket.arn_for_objects("company-verification/*")],
+            )
+        )
         # Managing each company's filtered subscription to the alert topic, and
         # creating a recruiter account when an admin onboards a company by hand.
         self.recruiter_topic.grant_publish(self.company_fn)
@@ -191,16 +216,28 @@ class ApplicationStack(cdk.Stack):
             )
         )
 
+        partners.grant_read_write_data(self.partner_fn)
+        partner_verification_items.grant_read_write_data(self.partner_fn)
+        bucket.grant_read(self.partner_fn)
+        self.partner_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:GetObject", "s3:PutObject"],
+                resources=[bucket.arn_for_objects("talent-partner-verification/*")],
+            )
+        )
+
         jobs.grant_read_write_data(self.jobs_fn)
-        companies.grant_read_data(self.jobs_fn)
+        organisations.grant_read_data(self.jobs_fn)
+        members.grant_read_write_data(self.jobs_fn)
         applications.grant_read_write_data(self.jobs_fn)
         users.grant_read_data(self.jobs_fn)
         bucket.grant_put(self.jobs_fn)
         bucket.grant_read(self.jobs_fn)
 
         applications.grant_read_write_data(self.application_fn)
+        members.grant_read_data(self.application_fn)
         jobs.grant_read_data(self.application_fn)
-        companies.grant_read_data(self.application_fn)
+        organisations.grant_read_data(self.application_fn)
         users.grant_read_write_data(self.application_fn)
         bucket.grant_put(self.application_fn)
         bucket.grant_read(self.application_fn)
@@ -210,15 +247,22 @@ class ApplicationStack(cdk.Stack):
         self.recruiter_topic.grant_publish(self.notification_fn)
         applications.grant_read_data(self.notification_fn)
         jobs.grant_read_data(self.notification_fn)
-        companies.grant_read_data(self.notification_fn)
+        organisations.grant_read_data(self.notification_fn)
         users.grant_read_data(self.notification_fn)
 
         applications.grant_read_write_data(self.processor_fn)
         jobs.grant_read_write_data(self.processor_fn)
-        companies.grant_read_data(self.processor_fn)
+        organisations.grant_read_data(self.processor_fn)
         users.grant_read_data(self.processor_fn)
         notifications.grant_read_write_data(self.processor_fn)
         bucket.grant_read(self.processor_fn)
+        verification_documents.grant_read_write_data(self.processor_fn)
+        self.processor_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:DeleteObject"],
+                resources=[bucket.arn_for_objects("company-verification/*")],
+            )
+        )
         self.recruiter_topic.grant_publish(self.processor_fn)
         persistence.parsing_secret.grant_read(self.processor_fn)
 
@@ -270,6 +314,21 @@ class ApplicationStack(cdk.Stack):
                 targets.LambdaFunction(
                     self.processor_fn,
                     event=events.RuleTargetInput.from_object({"task": "EXPIRE_POSTINGS"}),
+                )
+            ],
+        )
+        events.Rule(
+            self,
+            "VerificationDocumentDeletionRule",
+            rule_name=f"{config.prefix}-verification-document-deletion",
+            description="Deletes company verification files after their retention period.",
+            schedule=events.Schedule.rate(cdk.Duration.days(1)),
+            targets=[
+                targets.LambdaFunction(
+                    self.processor_fn,
+                    event=events.RuleTargetInput.from_object(
+                        {"task": "EXPIRE_VERIFICATION_DOCUMENTS"}
+                    ),
                 )
             ],
         )
@@ -333,6 +392,7 @@ class ApplicationStack(cdk.Stack):
         # Profile and CV library
         route("/profile", "GET", self.auth_fn)
         route("/profile", "POST", self.auth_fn)
+        route("/profile/consents", "PATCH", self.auth_fn)
         route("/profile/upload-url", "POST", self.auth_fn)
         route("/profile/cvs", "GET", self.auth_fn)
         route("/profile/cvs", "POST", self.auth_fn)
@@ -345,14 +405,39 @@ class ApplicationStack(cdk.Stack):
         # whole reason these exist separately.
         route("/companies/mine", "GET", self.company_fn)
         route("/companies/logo-upload-url", "POST", self.company_fn)
+        route("/companies/{id}/verification-documents", "GET", self.company_fn)
+        # CV parsing suggestions (FR-2.9, FR-17.4)
+        route("/profile/cvs/{cvId}/suggestions", "GET", self.auth_fn)
+        route("/profile/suggestions/accept", "POST", self.auth_fn)
+
+        route("/companies/{id}/verification-documents", "POST", self.company_fn)
+        route("/companies/{id}/verification-documents/{documentId}/complete", "POST", self.company_fn)
+        route("/companies/{id}/verification-documents/{documentId}/download-url", "GET", self.company_fn)
+        route("/companies/{id}/members", "GET", self.company_fn)
+        route("/companies/{id}/members", "POST", self.company_fn)
+        route("/companies/{id}/members/{userId}", "PATCH", self.company_fn)
+        route("/companies/{id}/members/{userId}", "DELETE", self.company_fn)
+        route("/team-invitations/{token}/accept", "POST", self.company_fn)
+        route("/me/companies", "GET", self.company_fn)
         route("/companies/{id}", "GET", self.company_fn, public=True)
         route("/companies/{id}", "PATCH", self.company_fn)
         route("/companies/{id}/status", "PATCH", self.company_fn)
         route("/admin/companies", "POST", self.company_fn)
         route("/admin/overview", "GET", self.company_fn)
 
+        # Talent partner registration and verification
+        route("/partners", "POST", self.partner_fn)
+        route("/partners/mine", "GET", self.partner_fn)
+        route("/partners/{id}/verification-items", "GET", self.partner_fn)
+        route("/partners/{id}/verification-items", "POST", self.partner_fn)
+        route("/partners/{id}/verification-items/{itemId}/complete", "POST", self.partner_fn)
+        route("/partners/{id}/verification-items/{itemId}/download-url", "GET", self.partner_fn)
+        route("/admin/partners", "GET", self.partner_fn)
+        route("/admin/partners/{id}/status", "PATCH", self.partner_fn)
+
         # Postings
         route("/jobs", "GET", self.jobs_fn, public=True)
+        route("/applicants/discover", "GET", self.jobs_fn)
         route("/jobs", "POST", self.jobs_fn)
         route("/jobs/mine", "GET", self.jobs_fn)
         route("/jobs/mine/{id}", "GET", self.jobs_fn)
