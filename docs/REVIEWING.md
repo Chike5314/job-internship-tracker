@@ -7,19 +7,19 @@ welcome to review and their approval is useful evidence.
 ## The routine
 
 1. Open the pull request list at least twice a day during a sprint. The board's In Review column is the queue.
-2. Read the Jira story first, including its "Done when" line. A pull request is reviewed against the story, not against taste.
+2. Read the task issue the pull request closes, and the Jira story it names, including the story's "Done when" line. A pull request is reviewed against the task, not against taste.
 3. Check that CI is green and the description is complete. Send an incomplete description back before reading code.
 4. Read the diff. Run the branch locally when it changes behaviour you cannot judge from the code.
 5. Leave comments as a list of required changes and optional suggestions. Say which is which.
 6. Approve when every required change is done. Squash merge with the title `SCRUM-<number> Imperative summary`.
 7. Approve the deployment when the Deploy dev run asks for it, after reading its diff output (`docs/CICD.md`).
-8. Move the story to Done once the change works on the development account.
+8. Check that merging closed the task issue. When the last task issue of a story is closed and the change works on the development account, move the story to Done in Jira.
 
 ## Every pull request
 
 - [ ] The branch is named `SCRUM-<number>-short-title` and the title starts with the same key.
-- [ ] It implements one story and nothing else.
-- [ ] The "Done when" line of the story is demonstrably true.
+- [ ] It implements one task and nothing else, and its description has `Closes #<issue number>`.
+- [ ] The "Done when" line of the task is demonstrably true, and it moves the story's own line closer.
 - [ ] CI is green: backend tests, CDK synth, frontend checks.
 - [ ] New behaviour has tests, and no test was deleted or weakened to pass.
 - [ ] No secrets, `.env` files, `cdk.out/` or generated output are committed.
@@ -70,7 +70,7 @@ AI assistants make a particular kind of mistake, so look for it:
 
 - an AWS API, a library function or a requirement id that does not exist,
 - a test changed or removed so that it passes,
-- scope that grew beyond the story: refactors, renamed files, reformatted code,
+- scope that grew beyond the task: refactors, renamed files, reformatted code,
 - confident comments that describe something the code does not do,
 - permissions widened to make an error go away,
 - files that should not be committed.
@@ -80,7 +80,7 @@ request whichever tool wrote it.
 
 ## When to say no
 
-Request changes, or close the pull request with a reason, when it mixes stories,
+Request changes, or close the pull request with a reason, when it mixes tasks or stories,
 skips the tests, changes a decision recorded in `CLAUDE.md` without saying so, or
 changes authentication, authorisation or what is sent to a model without a
 conversation first. Say it kindly and say what would make it mergeable.

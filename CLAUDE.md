@@ -81,7 +81,8 @@ docs/brand/                design tokens and logo files, the frontend's source o
 
 ## Working on version 2
 
-Stories live in the Jira project SCRUM. Branch names, pull request rules, the CI
+Sprints, epics and user stories live in the Jira project SCRUM. Tasks live in GitHub
+issues, one per pull request, titled with their story key. Branch names, pull request rules, the CI
 checks and where new code goes are in `docs/CONTRIBUTING.md`. Pull requests into
 `main` run `.github/workflows/ci.yml`.
 

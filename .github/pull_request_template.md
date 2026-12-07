@@ -2,7 +2,8 @@
 
 <!-- Two or three sentences on what changed and why. -->
 
-Jira: SCRUM-
+Jira story: SCRUM-
+Closes #
 Requirements: <!-- for example FR-15.2, FR-15.5 -->
 
 ## How it was checked
@@ -33,7 +34,7 @@ Requirements: <!-- for example FR-15.2, FR-15.5 -->
 ## Before you request a review
 
 - [ ] The branch is named `SCRUM-<number>-short-title` and the title starts with the same key
-- [ ] This pull request implements one story and nothing else
+- [ ] This pull request implements one task and nothing else, and `Closes #` names its task issue
 - [ ] I read every changed line, including any written by an AI tool
 - [ ] Docs changed where a decision changed (`CLAUDE.md`, `docs/`)
 - [ ] No secrets, `.env` files or `cdk.out/` are committed

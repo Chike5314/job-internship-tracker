@@ -1,32 +1,51 @@
 # Working on version 2
 
 Version 2 is built in this repository, on the same stacks and the same tests as
-version 1. The Software Requirements Specification version 2.2 governs behaviour,
+version 1. The Software Requirements Specification version 2.3 governs behaviour,
 and requirement ids such as FR-15.2 appear in code comments and pull requests.
 New here? Start with `docs/ONBOARDING.md`. Working with an AI tool? It follows
 `AGENTS.md`.
 
 ## Where work is tracked
 
-The Jira project SCRUM ("Offerline dev team") holds every story. Sprint 1 runs
-1 to 10 December 2026. The board columns are To Do, In Progress, In Review and
-Done. Each story carries an owner label (`owner-chike`, `owner-makane`,
-`owner-john`) and a "done when" line that says when it can move to Done.
+Work is tracked at two levels.
 
-## One story, one branch, one pull request
+**Jira** (project SCRUM, "Offerline dev team") holds sprints, epics and user
+stories. Sprint 1 runs 1 to 10 December 2026. The board columns are To Do, In
+Progress, In Review and Done. Each story carries an owner label (`owner-chike`,
+`owner-makane`, `owner-john`) and a "done when" line that says when it can move
+to Done. Jira has no sub-tasks.
 
-1. Take the top story in your name from To Do and move it to In Progress.
-2. Branch from an up to date `main` as `SCRUM-<number>-short-title`.
-3. Build until the story's "done when" line is true, with tests.
+**GitHub issues** hold the tasks. A story is broken into task issues in this
+repository, each small enough for one pull request. A task issue is created from
+the Task template, is titled `SCRUM-<story number> Imperative summary`, carries the
+`task` label and one area label (`backend`, `frontend`, `infra`, `ai`, `documentation`), and
+names its story, what to do and a "done when" line. The assignee is whoever builds
+it.
+
+The two stay in step by hand and by the story key. The key in a branch name, a pull
+request title or an issue title attaches the work to its story in Jira.
+
+## One task, one branch, one pull request
+
+1. If your story has no task issues yet, break it down: create one task issue per
+   piece of work that fits a single pull request. Take the first open task issue
+   in your name and assign it to yourself. Move the story to In Progress in Jira
+   when its first task starts.
+2. Branch from an up to date `main` as `SCRUM-<number>-short-title`. A story with
+   several tasks has several branches, one per task, each with its own short title.
+3. Build until the task's "done when" line is true, with tests.
 4. Run the checks listed below.
-5. Push, and open a pull request with the title `SCRUM-<number> Imperative summary`.
-   Jira links the branch and the pull request to the story.
-6. Move the story to In Review and request a review from Chike.
+5. Push, and open a pull request with the title `SCRUM-<number> Imperative summary`
+   and the line `Closes #<issue number>` in its description.
+6. Request a review from Chike. Move the story to In Review in Jira when the last
+   task of the story has its pull request open.
 7. Answer review comments with new commits on the same branch.
 8. Chike merges after approval and a green CI run. Nobody else merges, and
-   nobody pushes to `main`.
+   nobody pushes to `main`. Merging closes the task issue.
 9. The pipeline deploys `main` to the development account (`docs/CICD.md`). Check
-   your change there, then move the story to Done.
+   your change there. When every task issue of the story is closed and the story's
+   "done when" line is true, move the story to Done in Jira.
 
 ## Commits
 
@@ -37,8 +56,9 @@ Done. Each story carries an owner label (`owner-chike`, `owner-makane`,
 
 ## A good pull request
 
-- **Small.** A reviewer can read it in twenty minutes. Larger stories become several
-  pull requests that each leave `main` working.
+- **Small.** A reviewer can read it in twenty minutes. A larger task becomes several
+  task issues, each with a pull request that leaves `main` working.
+- **Linked.** The description closes its task issue with `Closes #<number>`.
 - **Complete template.** Every section of the pull request template is filled in:
   what changed, the requirement ids, the checks you ran with their results, and
   anything you did not verify.
@@ -73,7 +93,7 @@ cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm ru
 Chike reviews every pull request, and `docs/REVIEWING.md` is the checklist used.
 A teammate from a different area is welcome to review as well. Expect comments, and
 treat them as part of the work. When a pull request is approved and CI is green,
-Chike squash merges it so `main` carries one commit per story, titled with the
+Chike squash merges it so `main` carries one commit per task, titled with the
 story key.
 
 ## After the merge
@@ -95,6 +115,7 @@ follows the same path and the same checks.
 
 ## Done means
 
-A story is Done when its tests pass, `cdk synth` passes, it runs on the development
+A task is done when its pull request is merged. A story is Done when every one of
+its task issues is closed, its tests pass, `cdk synth` passes, it runs on the development
 account and the documents it touches are updated, including `CLAUDE.md` when a
 decision changes.

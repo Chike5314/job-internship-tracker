@@ -96,7 +96,8 @@ setup enforces everything else.
 Both are free on a public repository.
 
 **Step 6. Connect GitHub to Jira** from the Jira side so branches and pull requests
-named `SCRUM-<n>` attach to their stories.
+named `SCRUM-<n>` attach to their stories. Tasks need no connection: they are GitHub
+issues in this repository, and a pull request closes its task with `Closes #<number>`.
 
 ## Doing a deployment by hand
 

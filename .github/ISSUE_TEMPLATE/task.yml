@@ -1,0 +1,47 @@
+name: Task
+description: A piece of work that fits one pull request, taken from a Jira story
+title: "SCRUM-<story number> "
+labels: ["task"]
+body:
+  - type: input
+    id: story
+    attributes:
+      label: Jira story
+      description: The story this task belongs to, for example SCRUM-24. The same key starts the title above.
+      placeholder: SCRUM-24
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Add the matching label to the issue as well.
+      options:
+        - backend
+        - frontend
+        - infra
+        - ai
+        - documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What to do
+      description: The change, in a few sentences, with the files or functions it touches and the requirement ids it implements.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: A line or a short list a reviewer can check. Include the tests that must exist.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes and dependencies
+      description: Other task issues this one waits for, decisions to respect from CLAUDE.md, anything a person or an AI tool should know before starting. Leave empty when there is nothing.
+    validations:
+      required: false

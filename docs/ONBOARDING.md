@@ -27,7 +27,8 @@ area is welcome and speeds things up, and the merge decision stays with Chike.
 ## Accounts and access
 
 - **GitHub:** accept the collaborator invitation to `Chike5314/job-internship-tracker`.
-- **Jira:** accept the invitation to chikechewakondi.atlassian.net and open the SCRUM board.
+- **Jira:** accept the invitation to chikechewakondi.atlassian.net and open the SCRUM board. It holds sprints, epics and stories.
+- **GitHub issues:** the tasks live in the repository's Issues tab, one issue per pull request sized piece of work.
 - **AWS:** most work needs no AWS account, because the tests run against moto. Ask Chike if a story needs the development account.
 - **Secrets:** nobody pastes a secret into a chat, an issue or a pull request. The Google OAuth client secret lives in Secrets Manager.
 
@@ -63,24 +64,25 @@ Seeded test accounts for the development deployment are in `CLAUDE.md`.
 5. `docs/writing-conventions.md`: how comments, documents and interface text are written.
 6. The SRS, Section 1.3 for the reading guide, then the sections your story names.
 
-## Your first story
+## Your first task
 
-1. Open the SCRUM board and take the top story in your name from To Do. Move it to In Progress.
-2. Create the branch: `git switch -c SCRUM-<number>-short-title` from an up to date `main`.
-3. Build until the story's "Done when" line is true, with tests.
-4. Run the checks in `AGENTS.md` and fix what fails.
-5. Push and open a pull request using the template. Move the story to In Review.
-6. Answer review comments with commits. Chike merges when it is approved and CI is green.
-7. After the merge, the pipeline deploys to the development account. Check your change there, then move the story to Done.
+1. Open the SCRUM board and find the top story in your name. Read its "Done when" line.
+2. Open the repository's Issues tab and find the task issues for that story, titled `SCRUM-<number> ...`. If there are none, break the story into task issues with the Task template, one per piece of work that fits a single pull request. Assign the first one to yourself and move the story to In Progress.
+3. Create the branch: `git switch -c SCRUM-<number>-short-title` from an up to date `main`.
+4. Build until the task's "Done when" line is true, with tests.
+5. Run the checks in `AGENTS.md` and fix what fails.
+6. Push and open a pull request using the template, with `Closes #<issue number>` in the description. Request a review from Chike.
+7. Answer review comments with commits. Chike merges when it is approved and CI is green, and the merge closes the task issue.
+8. After the merge, the pipeline deploys to the development account. Check your change there. When every task of the story is closed, move the story to Done.
 
 ## Working with an AI tool
 
-- Start every session by pointing the tool at `AGENTS.md` and `CLAUDE.md`, then at your Jira story.
-- Give it one story at a time.
+- Start every session by pointing the tool at `AGENTS.md` and `CLAUDE.md`, then at your GitHub task issue and the Jira story it names.
+- Give it one task at a time.
 - Read every line it changes before you push. You are the author of the pull request.
 - Ask it to run the checks and to fill in the pull request template, and read what it reports.
 - Tell it to stop and ask when the story and the SRS disagree.
 
 ## Where to ask
 
-Ask in the team chat, tag Chike on the pull request, or comment on the Jira story so the answer stays with the work.
+Ask in the team chat, tag Chike on the pull request, or comment on the task issue so the answer stays with the work.

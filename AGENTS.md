@@ -10,8 +10,8 @@ file, then `CLAUDE.md` (the working memory of the project), before changing code
 - Offerline tracks job and internship applications for applicants, companies, recruitment partners and admins.
 - Serverless AWS backend: AWS CDK in Python, Lambda handlers in Python 3.12, DynamoDB, API Gateway, Cognito, SQS, SNS, SES, S3. AI features use Bedrock and Textract.
 - Frontend: React 19, Vite and TypeScript in `frontend/`, hosted on Amplify in a separate AWS account.
-- The Software Requirements Specification (version 2.2) governs behaviour. Requirement ids such as FR-15.2 appear in code comments and in pull requests.
-- Work is tracked in Jira project SCRUM. One story is one branch and one pull request.
+- The Software Requirements Specification (version 2.3) governs behaviour. Requirement ids such as FR-15.2 appear in code comments and in pull requests.
+- Work is tracked in two places. The Jira project SCRUM holds sprints, epics and user stories. GitHub issues hold the tasks. One task issue is one branch and one pull request.
 - Chike reviews and merges every pull request. Nobody pushes to `main`.
 
 ## Reading order
@@ -19,7 +19,7 @@ file, then `CLAUDE.md` (the working memory of the project), before changing code
 1. `CLAUDE.md` for the decisions that shape the code and the bugs that keep coming back.
 2. `docs/ARCHITECTURE.md` for how the parts fit together.
 3. `docs/CONTRIBUTING.md` for the branch and pull request process.
-4. The Jira story you were given, including its "Done when" line.
+4. The GitHub task issue you were given, and the Jira story it names, including the story's "Done when" line.
 5. The SRS section the story names, if you were given it.
 
 ## Commands to run before every pull request
@@ -37,15 +37,26 @@ ones you ran. A pull request must pass all three CI jobs before it is reviewed.
 
 Open every pull request the way a careful senior developer would.
 
-1. **One story, one branch, one pull request.** Branch from the latest `main` as `SCRUM-<number>-short-title`. Do not mix a second story or an unrelated cleanup into it.
+1. **One task, one branch, one pull request.** Start from a task issue, whose title begins with its story key, for example `SCRUM-17 Add the role field to the team table`. Branch from the latest `main` as `SCRUM-<number>-short-title`, using the story number from the issue title. Do not mix a second task or an unrelated cleanup into it.
 2. **Title:** `SCRUM-<number> Imperative summary`, for example `SCRUM-17 Add company roles to the team API`.
 3. **Commits:** the first line is `SCRUM-<number> Imperative summary` and the body says why the change was made. Several small commits are fine. Commits made with an AI tool end with a `Co-Authored-By:` trailer naming the tool.
-4. **Description:** fill in every section of `.github/pull_request_template.md`. State what changed, the requirement ids it implements, the commands you ran with their results, and anything you did not verify. An empty section is a reason to send the pull request back.
-5. **Size:** a pull request a person can review in twenty minutes. When the story is larger, split it into pull requests that each leave `main` working, and say so in the first one.
+4. **Description:** fill in every section of `.github/pull_request_template.md`. Put `Closes #<issue number>` on its own line so the task issue closes when the pull request merges. State what changed, the requirement ids it implements, the commands you ran with their results, and anything you did not verify. An empty section is a reason to send the pull request back.
+5. **Size:** a pull request a person can review in twenty minutes. When the task is larger, split it into several task issues, each with its own pull request that leaves `main` working, and say so in the first one.
 6. **Draft until ready.** Open a draft pull request when the work is unfinished and mark it ready only when CI is green and the checklist is complete.
 7. **Open it with the GitHub REST API or `gh`,** from a pushed branch, with the base set to `main`. Request a review from Chike. Do not merge it, approve it, or enable auto merge.
 8. **Answer review comments with commits** on the same branch and a short reply per comment. Do not rewrite history on a branch that has been reviewed.
 9. **Say what an AI tool did.** The pull request description includes a line such as "Written with Claude Code, reviewed by <name>", and the developer has read every changed line.
+
+## Stories and tasks
+
+Jira holds the planning level: sprints, epics and user stories. GitHub holds the
+work level: every task is an issue in this repository.
+
+- **Do not create Jira sub-tasks.** Break a story into task issues on GitHub instead.
+- **Create a task with the Task issue template.** Its title starts with the story key (`SCRUM-<number> Imperative summary`), and it carries the `task` label and one area label (`backend`, `frontend`, `infra`, `ai`, `documentation`).
+- **One task is one pull request.** Write each task so it can be finished and reviewed in twenty minutes to a few hours, with a "Done when" line a reviewer can check.
+- **Reference both.** Pull request titles, branches and commits carry the story key, and the pull request body closes the task issue.
+- **Leave Jira to people.** A tool never moves a story, closes a story or edits a sprint unless a person asked for exactly that. A story is done when all of its task issues are closed and its "Done when" line is true.
 
 ## Rules that protect the system
 
