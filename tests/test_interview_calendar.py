@@ -7,10 +7,15 @@ import os
 import sys
 from datetime import timedelta
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from common import interviews  # noqa: E402
 from common.time_utils import now  # noqa: E402
+
+# Selected by the smoke and sanity pipeline (.github/workflows/smoke-sanity.yml).
+pytestmark = pytest.mark.sanity
 
 
 def stamp(days: float) -> str:

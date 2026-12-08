@@ -1,0 +1,151 @@
+name: Regression tests
+
+# The whole test suite, front and back, on the two branches that hold release
+# candidates. A change that passed smoke and sanity on dev still has to prove it
+# broke nothing that already worked before it reaches testing or main. The
+# nightly run catches what a merge alone does not, such as a dependency release
+# that changes behaviour without any commit here.
+on:
+  pull_request:
+    branches: [testing, main]
+  push:
+    branches: [testing]
+  schedule:
+    # 02:00 in Douala (01:00 UTC), every night.
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to test
+        required: false
+        default: testing
+
+concurrency:
+  group: regression-${{ github.ref }}-${{ inputs.ref || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # A scheduled run starts on main only, so it tests testing and main side by side.
+  # Every other run tests the commit that triggered it.
+  targets:
+    name: Choose what to test
+    runs-on: ubuntu-latest
+    outputs:
+      refs: ${{ steps.pick.outputs.refs }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          case "$EVENT" in
+            schedule) refs='[{"ref":"testing","label":"testing"},{"ref":"main","label":"main"}]' ;;
+            workflow_dispatch) refs=$(jq -cn --arg r "${INPUT_REF:-testing}" '[{ref:$r,label:$r}]') ;;
+            # An empty ref checks out the commit that started the run.
+            *) refs='[{"ref":"","label":"this change"}]' ;;
+          esac
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
+
+  backend:
+    name: Backend regression (${{ matrix.target.label }})
+    needs: targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.refs) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      # Every test, unit and moto backed integration, with coverage. The floor sits
+      # a little under today's figure, so the run fails when a change removes tests
+      # or adds a large untested path. Raise it as coverage grows.
+      - name: Run the full suite
+        run: >-
+          python -m pytest
+          --junitxml=reports/backend-junit.xml
+          --cov=src --cov-report=term --cov-report=xml:reports/coverage.xml
+          --cov-fail-under=65
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-regression-${{ strategy.job-index }}
+          path: reports/
+          retention-days: 14
+      - name: Summary
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import os, xml.etree.ElementTree as ET
+          path = "reports/backend-junit.xml"
+          if not os.path.exists(path):
+              print("### Backend regression\nNo report was written.")
+          else:
+              suite = ET.parse(path).getroot()
+              suite = suite if suite.tag == "testsuite" else suite[0]
+              total, failed = int(suite.get("tests")), int(suite.get("failures")) + int(suite.get("errors"))
+              print(f"### Backend regression\n{total - failed} of {total} tests passed")
+          EOF
+
+  infrastructure:
+    name: CDK synth (${{ matrix.target.label }})
+    needs: targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.refs) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pip install -r requirements.txt
+      - run: npx --yes aws-cdk@2 synth --quiet
+
+  frontend:
+    name: Frontend regression (${{ matrix.target.label }})
+    needs: targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.refs) }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

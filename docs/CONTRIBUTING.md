@@ -32,18 +32,21 @@ request title or an issue title attaches the work to its story in Jira.
    piece of work that fits a single pull request. Take the first open task issue
    in your name and assign it to yourself. Move the story to In Progress in Jira
    when its first task starts.
-2. Branch from an up to date `main` as `SCRUM-<number>-short-title`. A story with
+2. Branch from an up to date `dev` as `SCRUM-<number>-short-title`. A story with
    several tasks has several branches, one per task, each with its own short title.
 3. Build until the task's "done when" line is true, with tests.
 4. Run the checks listed below.
-5. Push, and open a pull request with the title `SCRUM-<number> Imperative summary`
-   and the line `Closes #<issue number>` in its description.
+5. Push, and open a pull request into `dev` with the title
+   `SCRUM-<number> Imperative summary` and the line `Closes #<issue number>` in its
+   description. CI and the smoke and sanity pipeline run on it.
 6. Request a review from Chike. Move the story to In Review in Jira when the last
    task of the story has its pull request open.
 7. Answer review comments with new commits on the same branch.
-8. Chike merges after approval and a green CI run. Nobody else merges, and
-   nobody pushes to `main`. Merging closes the task issue.
-9. The pipeline deploys `main` to the development account (`docs/CICD.md`). Check
+8. Chike merges after approval and green checks. Nobody else merges, and
+   nobody pushes to `dev`, `testing` or `main`. Merging closes the task issue.
+9. Chike promotes `dev` to `testing`, and `testing` to `main`, through pull
+   requests that the regression pipeline must pass (`docs/CICD.md`, Branches).
+   The pipeline deploys `main` to the development account. Check
    your change there. When every task issue of the story is closed and the story's
    "done when" line is true, move the story to Done in Jira.
 

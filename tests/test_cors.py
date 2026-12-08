@@ -4,10 +4,14 @@ Each deployed frontend has to see its own origin echoed back. A response that
 names a different one is blocked by the browser, and from the page that reads
 exactly like the backend sending nothing.
 """
+import pytest
 from common import config
 from common.errors import NotFoundError
 from common.responses import ok
 from common.router import Router, api_handler
+
+# Selected by the smoke and sanity pipeline (.github/workflows/smoke-sanity.yml).
+pytestmark = pytest.mark.sanity
 
 LOCAL = "http://localhost:3000"
 HOSTED = "https://main.example.amplifyapp.com"

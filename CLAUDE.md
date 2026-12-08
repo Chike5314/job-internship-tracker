@@ -83,8 +83,10 @@ docs/brand/                design tokens and logo files, the frontend's source o
 
 Sprints, epics and user stories live in the Jira project SCRUM. Tasks live in GitHub
 issues, one per pull request, titled with their story key. Branch names, pull request rules, the CI
-checks and where new code goes are in `docs/CONTRIBUTING.md`. Pull requests into
-`main` run `.github/workflows/ci.yml`.
+checks and where new code goes are in `docs/CONTRIBUTING.md`. Task branches merge
+into `dev`, which is promoted to `testing` and then to `main`. CI runs on pull
+requests into all three, the smoke and sanity pipeline guards `dev`, and the
+regression pipeline guards `testing` and `main` (`docs/CICD.md`).
 
 Every AI coding tool working in this repository follows `AGENTS.md`, which sets
 out how to branch, commit and open a pull request. New developers start at

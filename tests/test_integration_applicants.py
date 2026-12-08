@@ -9,6 +9,7 @@ things up.
 The pipeline card test at the end is here rather than with the board tests
 because it pins the same two fields this directory derives.
 """
+import pytest
 from conftest import call
 from test_integration_applications import (
     ADMIN,
@@ -216,6 +217,7 @@ def test_opening_an_application_clears_it_from_the_review_count(posting):
 # ----------------------------------------------------------------------
 # Who may read it
 # ----------------------------------------------------------------------
+@pytest.mark.sanity
 def test_another_company_sees_none_of_this(posting):
     name_applicant("app_1", "Amara Nwosu")
     submitted_application(posting)
@@ -223,6 +225,7 @@ def test_another_company_sees_none_of_this(posting):
     assert status == 403
 
 
+@pytest.mark.sanity
 def test_an_applicant_cannot_read_the_directory(posting):
     status, _ = applicants(user="app_1", groups=APPLICANT)
     assert status == 403

@@ -56,6 +56,7 @@ def create(email_address="beta@example.com", **extra):
     )
 
 
+@pytest.mark.smoke
 def test_an_admin_creates_the_account_and_the_company_together(user_pool):
     status, payload = create()
     assert status == 201

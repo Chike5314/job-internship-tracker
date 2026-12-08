@@ -1,0 +1,145 @@
+name: Smoke and sanity tests
+
+# The fast gate on the dev branch, where every task lands first. Smoke asks
+# whether the build stands up at all: it compiles, the stacks synthesise, the
+# frontend builds, and one critical path per service works. Sanity runs only when
+# smoke passes and looks closely at the change itself: the access control and core
+# rule tests, plus every test file that covers the code the change touched
+# (scripts/select_sanity_tests.py). The full suite waits for the regression
+# pipeline on testing and main.
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: Deployed API base URL to smoke test (leave empty to use the DEV_API_URL variable)
+        required: false
+        default: ""
+
+concurrency:
+  group: smoke-sanity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install -r requirements-dev.txt
+      # Every handler and the stacks have to import. A syntax error or a missing
+      # dependency fails in seconds here.
+      - name: Compile the backend
+        run: python -m compileall -q src infrastructure app.py
+      - name: Critical path tests
+        run: python -m pytest -m smoke --junitxml=reports/smoke-junit.xml
+      - name: CDK synth
+        run: npx --yes aws-cdk@2 synth --quiet
+      - name: Frontend builds
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report
+          path: reports/
+          retention-days: 7
+
+  sanity:
+    name: Sanity
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Enough history to compare the change with the branch it came from.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Access control and core rules
+        run: python -m pytest -m sanity --junitxml=reports/sanity-junit.xml
+      - name: Find the tests that cover the change
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="" ;;
+          esac
+          # A new branch, a force push or a manual run has no usable base, so the
+          # change is taken to be the last commit.
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="HEAD~1"
+          fi
+          git diff --name-only "$base" HEAD > changed.txt
+          echo "Changed files:"; cat changed.txt
+          selection=$(python scripts/select_sanity_tests.py < changed.txt)
+          echo "Selected: ${selection:-nothing}"
+          echo "tests=$selection" >> "$GITHUB_OUTPUT"
+      - name: Tests for the changed code
+        if: steps.changed.outputs.tests != ''
+        env:
+          TESTS: ${{ steps.changed.outputs.tests }}
+        run: |
+          if [ "$TESTS" = "ALL" ]; then
+            python -m pytest --junitxml=reports/changed-junit.xml
+          else
+            # TESTS is a space separated list of paths the selector produced.
+            # shellcheck disable=SC2086
+            python -m pytest $TESTS --junitxml=reports/changed-junit.xml
+          fi
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanity-report
+          path: reports/
+          retention-days: 7
+
+  # Smoke tests the running development API, once DEV_API_URL is set in the
+  # repository variables (docs/CICD.md). It reads and never writes, so it is safe
+  # to run against a shared environment. It skips quietly until the variable exists.
+  deployed-smoke:
+    name: Deployed smoke
+    needs: smoke
+    if: github.event_name != 'pull_request' && (inputs.api_url != '' || vars.DEV_API_URL != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Call the critical routes
+        env:
+          API_URL: ${{ inputs.api_url || vars.DEV_API_URL }}
+        run: python scripts/smoke_test.py "$API_URL"

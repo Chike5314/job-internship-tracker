@@ -6,6 +6,8 @@ in that handler is a Cognito call.
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from handlers.identity_service.handler import (  # noqa: E402
@@ -14,12 +16,17 @@ from handlers.identity_service.handler import (  # noqa: E402
     _intended_group,
 )
 
+# Selected by the smoke and sanity pipeline (.github/workflows/smoke-sanity.yml).
+pytestmark = pytest.mark.sanity
 
+
+@pytest.mark.smoke
 def test_a_company_sign_up_goes_to_recruiters():
     for marker in ("company", "recruiter", "employer", "Company", " COMPANY "):
         assert _intended_group({"custom:accountType": marker}) == RECRUITERS
 
 
+@pytest.mark.smoke
 def test_an_individual_sign_up_goes_to_applicants():
     assert _intended_group({"custom:accountType": "individual"}) == APPLICANTS
 

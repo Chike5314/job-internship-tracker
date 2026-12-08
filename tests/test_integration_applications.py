@@ -153,6 +153,7 @@ def test_an_unsupported_file_type_is_refused(posting):
 # ----------------------------------------------------------------------
 # Submission
 # ----------------------------------------------------------------------
+@pytest.mark.smoke
 def test_a_complete_submission_is_accepted_and_queued(posting, aws):
     _, upload = upload_cv(job_id=posting)
     status, payload = submit(posting, cv_key=upload["s3Key"])
@@ -174,6 +175,7 @@ def test_a_submission_missing_a_required_document_is_refused(posting):
     assert [item["key"] for item in payload["error"]["details"]["missing"]] == ["cv"]
 
 
+@pytest.mark.sanity
 def test_a_second_application_to_the_same_posting_is_refused(posting):
     _, upload = upload_cv(job_id=posting)
     submit(posting, cv_key=upload["s3Key"])
@@ -332,6 +334,7 @@ def test_an_application_can_be_amended_while_submitted(posting):
     assert payload["application"]["lastEditedAt"]
 
 
+@pytest.mark.smoke
 def test_a_recruiter_opening_it_moves_it_to_under_review(posting):
     application_id = submitted_application(posting)
     status, payload = call(
@@ -420,6 +423,7 @@ def test_the_applicant_view_says_whether_editing_is_still_open(posting):
 # ----------------------------------------------------------------------
 # Ownership and status
 # ----------------------------------------------------------------------
+@pytest.mark.sanity
 def test_another_company_cannot_read_the_application(posting):
     application_id = submitted_application(posting)
     status, _ = call(
@@ -433,6 +437,7 @@ def test_another_company_cannot_read_the_application(posting):
     assert status == 403
 
 
+@pytest.mark.sanity
 def test_an_applicant_cannot_read_somebody_else_application(posting):
     application_id = submitted_application(posting)
     status, _ = call(
@@ -446,6 +451,7 @@ def test_an_applicant_cannot_read_somebody_else_application(posting):
     assert status == 403
 
 
+@pytest.mark.sanity
 def test_a_forbidden_transition_names_what_is_reachable(posting):
     application_id = submitted_application(posting)
     status, payload = call(
