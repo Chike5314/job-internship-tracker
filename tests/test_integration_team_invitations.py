@@ -2,8 +2,10 @@
 
 import pytest
 
-from conftest import call
+from conftest import REGION, call
 from common import dynamo, team
+from moto.core import DEFAULT_ACCOUNT_ID
+from moto.ses import ses_backends
 
 
 RECRUITER = ("Companies",)
@@ -92,6 +94,17 @@ def test_owner_can_invite_and_invitee_accepts(team_world, aws, monkeypatch):
     status, payload = invite(team_world)
     assert status == 201
     assert payload["invitation"]["status"] == "INVITED"
+    assert team.get_membership(team_world["companyId"], "invitee") is None
+
+    # The integration fixture uses Moto SES with a verified sender and recipient.
+    # Assert the invitation reached SES with the expected recipient and link.
+    sent_messages = ses_backends[DEFAULT_ACCOUNT_ID][REGION].sent_messages
+    assert len(sent_messages) == 1
+    sent_message = sent_messages[0]
+    assert sent_message.destinations["ToAddresses"] == ["invitee@example.com"]
+    assert sent_message.subject == "You were invited to join Invite Company on Offerline"
+    assert "/team-invitations/" in sent_message.body
+    assert "/accept" in sent_message.body
 
     token_hash = None
     rows = dynamo.team_invitations().scan()["Items"]
@@ -113,6 +126,35 @@ def test_owner_can_invite_and_invitee_accepts(team_world, aws, monkeypatch):
     assert status == 200
     assert accepted["member"]["role"] == "RECRUITER"
     assert accepted["member"]["status"] == "ACTIVE"
+    assert team.get_membership(team_world["companyId"], "invitee")["status"] == "ACTIVE"
+
+
+def test_invitation_accept_requires_a_signed_in_user(team_world, aws, monkeypatch):
+    monkeypatch.setattr(
+        "common.cognito.admin_add_company_group",
+        lambda *, username: None,
+    )
+    _, payload = invite(team_world)
+    invitation_id = payload["invitation"]["invitationId"]
+    raw_token = team.generate_invite_token()
+    dynamo.team_invitations().update_item(
+        Key={"invitationId": invitation_id},
+        UpdateExpression="SET tokenHash = :hash",
+        ExpressionAttributeValues={":hash": team.invite_token_hash(raw_token)},
+    )
+
+    status, _ = call(
+        company_handler(),
+        "POST",
+        "/team-invitations/{token}/accept",
+        path={"token": raw_token},
+    )
+
+    assert status == 401
+    assert team.get_membership(team_world["companyId"], "invitee") is None
+    assert dynamo.team_invitations().get_item(
+        Key={"invitationId": invitation_id}
+    )["Item"]["status"] == "INVITED"
 
 
 def test_accept_only_matches_invited_email(team_world, aws, monkeypatch):
@@ -204,6 +246,24 @@ def test_owner_changes_role_and_removal_revokes_access(team_world, aws):
     )
     assert status == 200
     assert payload["member"]["role"] == "VIEWER"
+    assert team.get_membership(team_world["companyId"], "recruiter_1")["role"] == "VIEWER"
+
+    from handlers.jobs_service.handler import lambda_handler as jobs_handler
+
+    status, _ = call(
+        jobs_handler,
+        "POST",
+        "/jobs",
+        user="recruiter_1",
+        groups=RECRUITER,
+        body={
+            "title": "Should Be Blocked",
+            "description": "A demoted member cannot create postings.",
+            "opportunityType": "FULL_TIME_JOB",
+            "workModality": "REMOTE",
+        },
+    )
+    assert status == 403
 
     status, _ = call(
         company_handler(),
