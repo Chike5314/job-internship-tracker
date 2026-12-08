@@ -1,11 +1,13 @@
 name: CI
 
-# Every pull request into main runs the same three checks the team runs by hand
-# before asking for a review. They are separate jobs so a failure names the part
-# that broke, and so branch protection can require each one by name.
+# Every pull request into dev, testing or main runs the same three checks the team
+# runs by hand before asking for a review. The smoke and sanity pipeline (dev) and
+# the regression pipeline (testing and main) run beside it. The three checks are
+# separate jobs so a failure names the part that broke, and so branch protection
+# can require each one by name.
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, testing, main]
   push:
     branches: [main]
 

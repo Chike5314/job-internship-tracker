@@ -12,7 +12,7 @@ file, then `CLAUDE.md` (the working memory of the project), before changing code
 - Frontend: React 19, Vite and TypeScript in `frontend/`, hosted on Amplify in a separate AWS account.
 - The Software Requirements Specification (version 2.3) governs behaviour. Requirement ids such as FR-15.2 appear in code comments and in pull requests.
 - Work is tracked in two places. The Jira project SCRUM holds sprints, epics and user stories. GitHub issues hold the tasks. One task issue is one branch and one pull request.
-- Chike reviews and merges every pull request. Nobody pushes to `main`.
+- Chike reviews and merges every pull request. Nobody pushes to `dev`, `testing` or `main`.
 
 ## Reading order
 
@@ -37,13 +37,13 @@ ones you ran. A pull request must pass all three CI jobs before it is reviewed.
 
 Open every pull request the way a careful senior developer would.
 
-1. **One task, one branch, one pull request.** Start from a task issue, whose title begins with its story key, for example `SCRUM-17 Add the role field to the team table`. Branch from the latest `main` as `SCRUM-<number>-short-title`, using the story number from the issue title. Do not mix a second task or an unrelated cleanup into it.
+1. **One task, one branch, one pull request.** Start from a task issue, whose title begins with its story key, for example `SCRUM-17 Add the role field to the team table`. Branch from the latest `dev` as `SCRUM-<number>-short-title`, using the story number from the issue title. Do not mix a second task or an unrelated cleanup into it.
 2. **Title:** `SCRUM-<number> Imperative summary`, for example `SCRUM-17 Add company roles to the team API`.
 3. **Commits:** the first line is `SCRUM-<number> Imperative summary` and the body says why the change was made. Several small commits are fine. Commits made with an AI tool end with a `Co-Authored-By:` trailer naming the tool.
 4. **Description:** fill in every section of `.github/pull_request_template.md`. Put `Closes #<issue number>` on its own line so the task issue closes when the pull request merges. State what changed, the requirement ids it implements, the commands you ran with their results, and anything you did not verify. An empty section is a reason to send the pull request back.
-5. **Size:** a pull request a person can review in twenty minutes. When the task is larger, split it into several task issues, each with its own pull request that leaves `main` working, and say so in the first one.
+5. **Size:** a pull request a person can review in twenty minutes. When the task is larger, split it into several task issues, each with its own pull request that leaves `dev` working, and say so in the first one.
 6. **Draft until ready.** Open a draft pull request when the work is unfinished and mark it ready only when CI is green and the checklist is complete.
-7. **Open it with the GitHub REST API or `gh`,** from a pushed branch, with the base set to `main`. Request a review from Chike. Do not merge it, approve it, or enable auto merge.
+7. **Open it with the GitHub REST API or `gh`,** from a pushed branch, with the base set to `dev`. Request a review from Chike. Do not merge it, approve it, or enable auto merge.
 8. **Answer review comments with commits** on the same branch and a short reply per comment. Do not rewrite history on a branch that has been reviewed.
 9. **Say what an AI tool did.** The pull request description includes a line such as "Written with Claude Code, reviewed by <name>", and the developer has read every changed line.
 
@@ -84,7 +84,7 @@ These come from bugs that already happened here. `CLAUDE.md` explains each one.
 
 - Do not run `cdk deploy`, `cdk destroy` or any command that changes an AWS account. Deployment to the development account happens through the pipeline after a merge (`docs/CICD.md`).
 - Do not commit secrets, `.env` files, `cdk.out/`, or access keys. The Google client secret lives in Secrets Manager and is never pasted anywhere.
-- Do not push to `main`, force push to a shared branch, delete someone else's branch, or merge.
+- Do not push to `dev`, `testing` or `main`, force push to a shared branch, delete someone else's branch, or merge.
 - Do not edit generated files, lock files or `cdk.json` unless the story asks for it.
 - Do not delete or weaken a test to make a check pass. Fix the cause.
 - Do not invent an AWS API, a library function or a requirement id. Look it up, or ask.

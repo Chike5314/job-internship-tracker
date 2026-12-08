@@ -67,6 +67,7 @@ def calendar(company="co_1", query=None):
 # ----------------------------------------------------------------------
 # Scheduling
 # ----------------------------------------------------------------------
+@pytest.mark.smoke
 def test_scheduling_moves_the_application_and_returns_the_interview(posting):
     application_id = submitted_application(posting)
     status, payload = schedule(application_id)
@@ -82,6 +83,7 @@ def test_an_interview_in_the_past_is_refused(posting):
     assert "past" in payload["error"]["message"]
 
 
+@pytest.mark.sanity
 def test_another_company_cannot_schedule_on_the_application(posting):
     application_id = submitted_application(posting)
     status, _ = schedule(application_id, company="co_2")
@@ -242,6 +244,7 @@ def test_rejecting_the_application_takes_it_off_the_calendar(posting):
     assert payload["count"] == 0
 
 
+@pytest.mark.sanity
 def test_another_company_cannot_read_the_calendar(posting):
     status, _ = calendar(company="co_2")
     # co_2 is asking for co_1 only through its own id, so it sees its own empty
@@ -304,6 +307,7 @@ def test_marking_all_read_clears_the_count(posting):
     assert payload["unreadCount"] == 0
 
 
+@pytest.mark.sanity
 def test_a_user_sees_only_their_own_notifications(posting):
     _, payload = call(
         notification_handler(), "GET", "/notifications", user="app_9", groups=APPLICANT

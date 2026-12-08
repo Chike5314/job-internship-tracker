@@ -18,3 +18,7 @@ frontend/dist/
 offerline-frontend-m3e/
 offerline-frontend-m3e.zip
 frontend/frontend/
+
+# Test reports from the regression and smoke pipelines, when run locally
+.coverage
+reports/
