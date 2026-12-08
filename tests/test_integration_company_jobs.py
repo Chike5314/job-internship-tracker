@@ -75,6 +75,7 @@ def create_posting(company_id="co_1", **overrides):
 # ----------------------------------------------------------------------
 # Registration and verification
 # ----------------------------------------------------------------------
+@pytest.mark.smoke
 def test_registration_lands_in_pending(aws):
     status, payload = register()
     assert status == 201
@@ -123,6 +124,7 @@ def test_the_pending_queue_is_served_by_the_index(aws):
     assert [c["companyId"] for c in payload["companies"]] == ["co_1"]
 
 
+@pytest.mark.sanity
 def test_an_applicant_cannot_moderate(aws):
     register()
     status, _ = call(
@@ -149,6 +151,7 @@ def test_a_decision_appends_to_the_history(aws):
 # ----------------------------------------------------------------------
 # The publishing gate
 # ----------------------------------------------------------------------
+@pytest.mark.sanity
 def test_an_unverified_company_cannot_publish(aws):
     register()
     _, created = create_posting()
@@ -167,6 +170,7 @@ def test_an_unverified_company_cannot_publish(aws):
     assert "verified" in payload["error"]["message"]
 
 
+@pytest.mark.smoke
 def test_a_verified_company_can_publish(aws):
     register()
     verify()
@@ -184,6 +188,7 @@ def test_a_verified_company_can_publish(aws):
     assert payload["job"]["postingStatus"] == "PUBLISHED"
 
 
+@pytest.mark.sanity
 def test_one_company_cannot_edit_another_posting(aws):
     register("co_1")
     register("co_2", "Beta Labs")
@@ -248,6 +253,7 @@ def published_posting(company_id="co_1", **overrides):
     return job_id
 
 
+@pytest.mark.smoke
 def test_the_listing_shows_only_published_postings(aws):
     register()
     verify()
@@ -318,6 +324,7 @@ def test_mine_lists_the_callers_own_postings_including_drafts(aws):
     ]
 
 
+@pytest.mark.sanity
 def test_mine_requires_a_signed_in_caller(aws):
     # GET /jobs carries no Cognito authorizer, since it has to work for an
     # anonymous applicant browsing postings, so /jobs/mine is a separate route

@@ -1,0 +1,82 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  One-time role that lets the Deploy dev GitHub Actions workflow deploy the CDK
+  stacks. GitHub proves who it is with a short lived OIDC token, so no access key
+  is stored anywhere. Deploy it once in the development account (docs/CICD.md).
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: Chike5314/job-internship-tracker
+    Description: Owner and name of the repository allowed to assume the role.
+  GitHubEnvironment:
+    Type: String
+    Default: dev
+    Description: The GitHub environment whose jobs may assume the role.
+  CdkQualifier:
+    Type: String
+    Default: hnb659fds
+    Description: The CDK bootstrap qualifier. hnb659fds unless it was changed at bootstrap.
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Use false when the account already has the token.actions.githubusercontent.com provider.
+  ExistingOidcProviderArn:
+    Type: String
+    Default: ""
+    Description: The existing provider's ARN. Only read when CreateOidcProvider is false.
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: jiat-dev-github-deploy
+      Description: Assumed by the Deploy dev workflow to run cdk deploy.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - MakeProvider
+                - !Ref GitHubOidcProvider
+                - !Ref ExistingOidcProviderArn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # Only jobs that run in the named environment, in this repository.
+                # The environment carries the required reviewer, so a deployment
+                # cannot start without that approval.
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:${GitHubEnvironment}
+      Policies:
+        - PolicyName: AssumeCdkBootstrapRoles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # CDK bootstrap created roles that hold the real deploy permissions.
+              # This role only needs to reach them.
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-*
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cdk-bootstrap/${CdkQualifier}/version
+
+Outputs:
+  DeployRoleArn:
+    Description: Set this as the repository variable AWS_DEPLOY_ROLE_ARN.
+    Value: !GetAtt DeployRole.Arn

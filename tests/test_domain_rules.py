@@ -19,6 +19,9 @@ from common.errors import (  # noqa: E402
 )
 from common.validation import Errors, require_https_url, validate_salary  # noqa: E402
 
+# Selected by the smoke and sanity pipeline (.github/workflows/smoke-sanity.yml).
+pytestmark = pytest.mark.sanity
+
 
 # ----------------------------------------------------------------------
 # State model, FR-6.4 to FR-6.6
