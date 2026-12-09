@@ -140,6 +140,10 @@ export interface RecruiterApplication {
     academicInfo?: AcademicInfo
   }
   status: ApplicationStatus
+  matchScore?: number
+  matchStrengths?: string[]
+  matchGaps?: string[]
+  matchScoreState?: 'PENDING' | 'COMPLETE' | 'FAILED'
   statusHistory: StatusHistoryEntry[]
   appliedAt: string
   lastEditedAt?: string
@@ -190,6 +194,21 @@ export interface Profile {
   profilePictureUrl?: string
   hasTranscript?: boolean
   transcriptUrl?: string
+  consents: {
+    discoverable: boolean
+    representedByPartner: boolean
+    aiScoring: boolean
+    discoverableAt?: string
+    representedByPartnerAt?: string
+    aiScoringAt?: string
+  }
+}
+
+export interface Suggestion {
+  field: 'skills' | 'phone' | 'fullName'
+  item?: string
+  suggestedValue: string
+  accepted: boolean
 }
 
 export interface CvEntry {
@@ -198,6 +217,8 @@ export interface CvEntry {
   s3Key: string
   uploadedAt: string
   downloadUrl: string
+  parsedSuggestions?: Record<string, unknown>
+  suggestionsAccepted?: Record<string, string[]>
 }
 
 export interface UploadUrlResponse {
@@ -234,8 +255,12 @@ export interface Notification {
 
 /** From _public_view(full=True) in company_service/handler.py. */
 export interface CompanyFull extends CompanySnippet {
+  /** The active team role for the login reading this record. */
+  membershipRole?: 'OWNER' | 'RECRUITER' | 'VIEWER'
   contactEmail: string
   createdAt: string
+  rccmNumber?: string
+  niu?: string
   /** A presigned link, not a key: the API swaps the key for one on read. */
   logoUrl?: string
   officeAddress?: string
@@ -248,6 +273,28 @@ export interface CompanyFull extends CompanySnippet {
   moderationHistory?: ModerationEntry[]
 }
 
+export type CompanyTeamRole = 'OWNER' | 'RECRUITER' | 'VIEWER'
+
+export interface CompanyMember {
+  companyId: string
+  userId: string
+  role: CompanyTeamRole
+  status: 'INVITED' | 'ACTIVE' | 'REMOVED'
+  invitedEmail: string
+  invitedBy: string
+  joinedAt?: string
+  expiresAt?: number
+}
+
+export interface TeamInvitation {
+  invitationId: string
+  companyId: string
+  email: string
+  role: CompanyTeamRole
+  status: 'INVITED' | 'ACCEPTED' | 'REMOVED' | 'EXPIRED'
+  expiresAt: number
+}
+
 /** One decision, as set_verification_status and admin_create_company append it
  *  (FR-9.8). `from` is NONE on the entry written when an admin creates the
  *  account, since there was no standing before it. */
@@ -257,6 +304,13 @@ export interface ModerationEntry {
   by: string
   timestamp: string
   note?: string
+  documentDecisions?: {
+    documentId: string
+    decision: 'APPROVED' | 'REJECTED'
+    note?: string
+    reviewedBy: string
+    reviewedAt: string
+  }[]
 }
 
 /** From _pipeline_row in jobs_service/handler.py. The pipeline deliberately
@@ -268,6 +322,7 @@ export interface PipelineRow {
   applicantName: string
   applicantEmail: string
   status: ApplicationStatus
+  matchScore?: number
   appliedAt: string
   /** When the application last moved, which is what time in stage counts from. */
   statusChangedAt: string

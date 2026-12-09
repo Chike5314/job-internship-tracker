@@ -22,10 +22,12 @@ from typing import Any, Dict, List, Optional
 
 from boto3.dynamodb.conditions import Attr, Key
 
-from common import config, documents, dynamo, storage
+from common import config, documents, dynamo, storage, team
 from common import interviews as interview_calendar
 from common.access import (
     assert_owns_company,
+    assert_can_read_company,
+    assert_can_read_job,
     assert_owns_job,
     find_company,
     find_user,
@@ -91,8 +93,12 @@ POSTING_TRANSITIONS = {
 def create_job(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """FR-4.1, FR-4.13 and FR-4.15. A posting is always created in DRAFT."""
     caller = get_caller(event)
-    caller.require("Recruiters")
-    company = get_company(caller.user_id)
+    caller.require("Companies")
+    company_id = team.resolve_company_id(caller)
+    if not company_id:
+        raise ForbiddenError("You are not a member of a company.")
+    team.require_team_write(caller, company_id)
+    company = get_company(company_id)
 
     body = parse_body(event)
     errors = Errors()
@@ -117,7 +123,7 @@ def create_job(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     item: Dict[str, Any] = {
         "jobId": new_job_id(),
-        "companyId": caller.user_id,
+        "companyId": company_id,
         "companyName": company.get("companyName"),
         "title": title,
         "description": description,
@@ -153,7 +159,7 @@ def update_job(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     gate the whole trust model rests on.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     job = get_job(path_param(event, "id"))
     assert_owns_job(caller, job)
 
@@ -289,10 +295,17 @@ def list_my_jobs(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     optional.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
+    if caller.is_admin:
+        company_id = query_params(event).get("companyId")
+    else:
+        company_id = team.resolve_company_id(caller)
+    if not company_id:
+        raise ForbiddenError("You are not a member of a company.")
+    assert_can_read_company(caller, company_id)
     items = dynamo.query_all(
         dynamo.jobs(),
-        key_condition=Key("companyId").eq(caller.user_id),
+        key_condition=Key("companyId").eq(company_id),
         index_name="CompanyIndex",
         limit=200,
     )
@@ -313,10 +326,12 @@ def get_my_job(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     way shows whose it is.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     job = get_job(path_param(event, "id"))
-    if not caller.is_admin and job.get("companyId") != caller.user_id:
-        raise ForbiddenError("That posting belongs to another company.")
+    if caller.is_admin:
+        pass
+    else:
+        assert_can_read_job(caller, job)
 
     company = find_company(job.get("companyId", ""))
     return ok(
@@ -382,6 +397,57 @@ def list_jobs(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     return ok({"count": len(items), "jobs": [_job_view(item, full=False) for item in items]})
 
 
+@router.route("GET", "/applicants/discover")
+def discover_applicants(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+    """Consent-gated profile discovery for verified companies and partners."""
+    caller = get_caller(event)
+    caller.require("Companies", "TalentPartners")
+    params = query_params(event)
+    keyword = (params.get("skill") or "").strip().lower()
+    city = (params.get("city") or "").strip().lower()
+
+    if caller.is_company:
+        company_id = team.resolve_company_id(caller)
+        if not company_id or get_company(company_id).get("verificationStatus") != "VERIFIED":
+            raise ForbiddenError("A verified company account is required for applicant discovery.")
+        consent_field = "discoverable"
+    else:
+        from common import partner_verification
+
+        partner = partner_verification.get_partner(caller.user_id)
+        if partner.get("verificationStatus") != "VERIFIED":
+            raise ForbiddenError("A verified talent partner account is required for applicant discovery.")
+        consent_field = "representedByPartner"
+
+    profiles = dynamo.query_all(
+        dynamo.users(),
+        key_condition=Key("discoveryStatus").eq("OPEN"),
+        index_name="DiscoveryIndex",
+        limit=500,
+        page_cap=100,
+    )
+    matches = []
+    for profile in profiles:
+        consents = profile.get("consents") or {}
+        if consents.get(consent_field) is not True:
+            continue
+        skills = profile.get("skills") or []
+        academic = profile.get("academicInfo") or {}
+        preferences = profile.get("openToOpportunities") or {}
+        if keyword and not any(keyword in str(skill).lower() for skill in skills):
+            continue
+        if city and city not in [str(value).lower() for value in preferences.get("cities", [])]:
+            continue
+        matches.append({
+            "applicantId": profile.get("userId"),
+            "fullName": profile.get("fullName"),
+            "skills": skills,
+            "fieldOfStudy": academic.get("fieldOfStudy"),
+            "city": next((value for value in preferences.get("cities", []) if str(value).lower() == city), None) if city else None,
+        })
+    return ok({"count": len(matches), "applicants": matches})
+
+
 def _listing_filter(params: Dict[str, str], *, restrict_published: bool):
     condition = Attr("postingStatus").eq(PUBLISHED) if restrict_published else None
 
@@ -439,9 +505,9 @@ def _has_applied(applicant_id: str, job_id_value: str) -> bool:
 def list_job_applications(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """FR-6.8 and FR-6.9."""
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     job = get_job(path_param(event, "id"))
-    assert_owns_job(caller, job)
+    assert_can_read_job(caller, job)
 
     params = query_params(event)
     status_filter = params.get("status")
@@ -482,7 +548,7 @@ def bulk_status(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     success or failure, which is what makes the result usable in the interface.
     """
     caller = get_caller(event)
-    caller.require("Recruiters")
+    caller.require("Companies")
     job = get_job(path_param(event, "id"))
     assert_owns_job(caller, job)
 
@@ -583,9 +649,10 @@ def company_interviews(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     come back separately rather than being mixed into the days ahead.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
-    assert_owns_company(caller, company_id)
+    company_id = team.resolve_company_id_for_user(company_id) or company_id
+    assert_can_read_company(caller, company_id)
 
     params = query_params(event)
     moment = now_iso()
@@ -670,9 +737,9 @@ def _plus_days(moment: str, days: int) -> str:
 def job_analytics(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """FR-10.1, FR-10.3 and FR-10.4. Computed on read from statusHistory."""
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     job = get_job(path_param(event, "id"))
-    assert_owns_job(caller, job)
+    assert_can_read_job(caller, job)
 
     applications = dynamo.query_all(
         dynamo.applications(),
@@ -713,9 +780,10 @@ def company_applicants(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     GetItem per person stops being acceptable.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
-    assert_owns_company(caller, company_id)
+    company_id = team.resolve_company_id_for_user(company_id) or company_id
+    assert_can_read_company(caller, company_id)
 
     postings = dynamo.query_all(
         dynamo.jobs(),
@@ -755,9 +823,10 @@ def company_analytics(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     4.6 records why a dedicated index is not added for this yet.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
-    assert_owns_company(caller, company_id)
+    company_id = team.resolve_company_id_for_user(company_id) or company_id
+    assert_can_read_company(caller, company_id)
 
     postings = dynamo.query_all(
         dynamo.jobs(),
@@ -838,8 +907,9 @@ def export_applications(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     size limit. Documents themselves are never included.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
+    company_id = team.resolve_company_id_for_user(company_id) or company_id
     assert_owns_company(caller, company_id)
 
     body = parse_body(event)
@@ -933,7 +1003,7 @@ def _job_view(job: Dict[str, Any], *, full: bool) -> Dict[str, Any]:
 
 
 def _company_snippet(company: Dict[str, Any], job: Dict[str, Any]) -> Dict[str, Any]:
-    """FR-4.3. Read from the Companies table at display time, never copied.
+    """FR-4.3. Read the Organisation at display time, never copied.
 
     A company that corrects its website should not leave stale links on every
     posting it has ever created.
@@ -1014,6 +1084,9 @@ def _pipeline_row(application: Dict[str, Any], applicant: Optional[Dict[str, Any
             "lastEditedAt": application.get("lastEditedAt"),
             "isFinal": application.get("status") in FINAL_STATUSES,
             "interviewCount": len(application.get("interviews") or []),
+            "matchScore": application.get("matchScore"),
+            "matchStrengths": application.get("matchStrengths"),
+            "matchGaps": application.get("matchGaps"),
             "nextInterview": application.get(interview_calendar.SNAPSHOT_FIELD),
             # How far through its interview rounds the application is, so a
             # card between rounds can say so rather than showing nothing.
@@ -1054,6 +1127,7 @@ def _applicant_row(
             "phone": profile.get("phone"),
             "skills": profile.get("skills") or [],
             "academicInfo": profile.get("academicInfo"),
+            "matchScores": [a.get("matchScore") for a in ordered if a.get("matchScore") is not None],
             "applicationCount": len(ordered),
             "firstAppliedAt": ordered[0].get("appliedAt") if ordered else None,
             "lastActivityAt": max([m for m in moments if m], default=None),

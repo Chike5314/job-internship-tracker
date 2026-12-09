@@ -247,9 +247,7 @@ def test_rejecting_the_application_takes_it_off_the_calendar(posting):
 @pytest.mark.sanity
 def test_another_company_cannot_read_the_calendar(posting):
     status, _ = calendar(company="co_2")
-    # co_2 is asking for co_1 only through its own id, so it sees its own empty
-    # calendar rather than somebody else's.
-    assert status == 200
+    assert status == 403
 
     refused, _ = call(
         jobs_handler(),

@@ -45,6 +45,31 @@ def send(to_address: str, subject: str, body_text: str, body_html: Optional[str]
         return False
 
 
+def send_team_invitation(
+    to_address: str,
+    *,
+    company_name: str,
+    inviter_name: str,
+    role: str,
+    accept_url: str,
+) -> bool:
+    """FR-15.3. Send a team invitation link through the shared SES interface."""
+    subject = f"You were invited to join {company_name} on Offerline"
+    body_text = (
+        f"{inviter_name} invited you to join {company_name} as {role.lower()}.\n\n"
+        f"Sign in or sign up, then open this link within seven days:\n{accept_url}\n"
+    )
+    body_html = (
+        "<p>"
+        f"{inviter_name} invited you to join <strong>{company_name}</strong> "
+        f"as {role.lower()}."
+        "</p>"
+        f'<p><a href="{accept_url}">Accept the invitation</a></p>'
+        "<p>This invitation expires after seven days.</p>"
+    )
+    return send(to_address, subject, body_text, body_html)
+
+
 def send_with_calendar(
     to_addresses: List[str],
     subject: str,

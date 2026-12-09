@@ -24,6 +24,12 @@ os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
 os.environ["STAGE"] = "test"
 os.environ["USERS_TABLE"] = "test-users"
 os.environ["COMPANIES_TABLE"] = "test-companies"
+os.environ["ORGANISATIONS_TABLE"] = "test-organisations"
+os.environ["MEMBERS_TABLE"] = "test-members"
+os.environ["TEAM_INVITATIONS_TABLE"] = "test-team-invitations"
+os.environ["VERIFICATION_DOCUMENTS_TABLE"] = "test-verification-documents"
+os.environ["PARTNERS_TABLE"] = "test-partners"
+os.environ["PARTNER_VERIFICATION_ITEMS_TABLE"] = "test-partner-verification-items"
 os.environ["JOBS_TABLE"] = "test-jobs"
 os.environ["APPLICATIONS_TABLE"] = "test-applications"
 os.environ["NOTIFICATIONS_TABLE"] = "test-notifications"
@@ -49,6 +55,7 @@ def _clear_cached_clients():
 
     for cached in (
         dynamo._resource,
+        dynamo.transact_client,
         dynamo.table,
         storage._client,
         email._client,
@@ -66,7 +73,19 @@ def _create_tables(ddb):
     ddb.create_table(
         TableName="test-users",
         KeySchema=[{"AttributeName": "userId", "KeyType": "HASH"}],
-        AttributeDefinitions=[{"AttributeName": "userId", "AttributeType": "S"}],
+        AttributeDefinitions=[
+            {"AttributeName": "userId", "AttributeType": "S"},
+            {"AttributeName": "discoveryStatus", "AttributeType": "S"},
+            {"AttributeName": "createdAt", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[{
+            "IndexName": "DiscoveryIndex",
+            "KeySchema": [
+                {"AttributeName": "discoveryStatus", "KeyType": "HASH"},
+                {"AttributeName": "createdAt", "KeyType": "RANGE"},
+            ],
+            "Projection": {"ProjectionType": "ALL"},
+        }],
         **on_demand,
     )
 
@@ -87,6 +106,126 @@ def _create_tables(ddb):
                 ],
                 "Projection": {"ProjectionType": "ALL"},
             }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-organisations",
+        KeySchema=[{"AttributeName": "organisationId", "KeyType": "HASH"}],
+        AttributeDefinitions=[
+            {"AttributeName": "organisationId", "AttributeType": "S"},
+            {"AttributeName": "verificationStatus", "AttributeType": "S"},
+            {"AttributeName": "createdAt", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "VerificationStatusIndex",
+                "KeySchema": [
+                    {"AttributeName": "verificationStatus", "KeyType": "HASH"},
+                    {"AttributeName": "createdAt", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-members",
+        KeySchema=[
+            {"AttributeName": "companyId", "KeyType": "HASH"},
+            {"AttributeName": "userId", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "companyId", "AttributeType": "S"},
+            {"AttributeName": "userId", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "UserMembershipIndex",
+                "KeySchema": [
+                    {"AttributeName": "userId", "KeyType": "HASH"},
+                    {"AttributeName": "companyId", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-team-invitations",
+        KeySchema=[{"AttributeName": "invitationId", "KeyType": "HASH"}],
+        AttributeDefinitions=[
+            {"AttributeName": "invitationId", "AttributeType": "S"},
+            {"AttributeName": "tokenHash", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "TokenHashIndex",
+                "KeySchema": [{"AttributeName": "tokenHash", "KeyType": "HASH"}],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-verification-documents",
+        KeySchema=[
+            {"AttributeName": "companyId", "KeyType": "HASH"},
+            {"AttributeName": "documentId", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "companyId", "AttributeType": "S"},
+            {"AttributeName": "documentId", "AttributeType": "S"},
+            {"AttributeName": "retentionStatus", "AttributeType": "S"},
+            {"AttributeName": "deleteAfter", "AttributeType": "N"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "RetentionIndex",
+                "KeySchema": [
+                    {"AttributeName": "retentionStatus", "KeyType": "HASH"},
+                    {"AttributeName": "deleteAfter", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-partners",
+        KeySchema=[{"AttributeName": "partnerId", "KeyType": "HASH"}],
+        AttributeDefinitions=[
+            {"AttributeName": "partnerId", "AttributeType": "S"},
+            {"AttributeName": "verificationStatus", "AttributeType": "S"},
+            {"AttributeName": "createdAt", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "PartnerVerificationIndex",
+                "KeySchema": [
+                    {"AttributeName": "verificationStatus", "KeyType": "HASH"},
+                    {"AttributeName": "createdAt", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-partner-verification-items",
+        KeySchema=[
+            {"AttributeName": "partnerId", "KeyType": "HASH"},
+            {"AttributeName": "itemId", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "partnerId", "AttributeType": "S"},
+            {"AttributeName": "itemId", "AttributeType": "S"},
         ],
         **on_demand,
     )
@@ -220,6 +359,9 @@ def aws(monkeypatch):
         boto3.client("ses", region_name=REGION).verify_email_identity(
             EmailAddress="no-reply@example.com"
         )
+        boto3.client("ses", region_name=REGION).verify_email_identity(
+            EmailAddress="invitee@example.com"
+        )
 
         from common import config
 
@@ -283,6 +425,48 @@ def call(handler, *args, **kwargs):
 
     response = handler(event(*args, **kwargs), None)
     return response["statusCode"], json.loads(response["body"])
+
+
+def add_verification_documents(handler, company_id, owner_id):
+    """Create the three uploaded document categories required for approval."""
+    from common import dynamo, storage
+
+    documents = []
+    for document_type, file_name in (
+        ("RCCM_CERTIFICATE", "rccm.pdf"),
+        ("NIU_ATTESTATION", "niu.pdf"),
+        ("ADDRESS_LEASE", "lease.pdf"),
+    ):
+        status, upload = call(
+            handler,
+            "POST",
+            "/companies/{id}/verification-documents",
+            user=owner_id,
+            groups=("Companies",),
+            path={"id": company_id},
+            body={
+                "documentType": document_type,
+                "fileName": file_name,
+                "contentType": "application/pdf",
+                "fileSize": 3,
+            },
+        )
+        assert status == 201
+        item = dynamo.verification_documents().get_item(
+            Key={"companyId": company_id, "documentId": upload["documentId"]}
+        )["Item"]
+        storage.put_object(item["s3Key"], b"pdf", "application/pdf")
+        status, _ = call(
+            handler,
+            "POST",
+            "/companies/{id}/verification-documents/{documentId}/complete",
+            user=owner_id,
+            groups=("Companies",),
+            path={"id": company_id, "documentId": upload["documentId"]},
+        )
+        assert status == 200
+        documents.append(upload["documentId"])
+    return documents
 
 
 def pytest_collection_modifyitems(items):

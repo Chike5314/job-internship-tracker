@@ -11,7 +11,9 @@ import { Skeleton } from '@/ui/Skeleton'
 import { useToast } from '@/ui/ToastProvider'
 import { formatDate } from '@/lib/formatDate'
 import { CompanyLogoCard } from './CompanyLogoCard'
-import { useMyCompany, useUpdateCompany } from './useCompany'
+import { CompanyMembersCard } from './CompanyMembersCard'
+import { VerificationDocumentsCard } from './VerificationDocumentsCard'
+import { useCanWriteCompany, useMyCompany, useUpdateCompany } from './useCompany'
 import styles from './CompanyProfilePage.module.css'
 
 const VERIFICATION_LABEL = VERIFICATION_STATUS_LABEL
@@ -19,6 +21,7 @@ const VERIFICATION_LABEL = VERIFICATION_STATUS_LABEL
 export function CompanyProfilePage() {
   const { data, isPending, isError } = useMyCompany()
   const update = useUpdateCompany()
+  const canWrite = useCanWriteCompany()
   const { showToast } = useToast()
   const [form, setForm] = useState({
     companyName: '',
@@ -95,9 +98,19 @@ export function CompanyProfilePage() {
         </p>
       </div>
 
-      <CompanyLogoCard companyName={company.companyName} logoUrl={company.logoUrl} />
+      <CompanyLogoCard companyName={company.companyName} logoUrl={company.logoUrl} canWrite={canWrite} />
+      {canWrite && <CompanyMembersCard />}
+      {company.membershipRole === 'OWNER' && (
+        <VerificationDocumentsCard companyId={company.companyId} />
+      )}
 
       <form className={styles.form} onSubmit={onSubmit}>
+        {!canWrite && (
+          <p className={['t-body-sm', styles.muted].join(' ')}>
+            Your Viewer role allows you to read this company record.
+          </p>
+        )}
+        <fieldset disabled={!canWrite} style={{ border: 0, padding: 0, margin: 0, display: 'contents' }}>
         {error && (
           <ErrorSummary heading="That did not save" items={[{ fieldId: 'company-name', message: error }]} />
         )}
@@ -159,10 +172,11 @@ export function CompanyProfilePage() {
         </Field>
 
         <div>
-          <Button type="submit" variant="primary" loading={update.isPending}>
+          <Button type="submit" variant="primary" loading={update.isPending} disabled={!canWrite}>
             Save changes
           </Button>
         </div>
+        </fieldset>
       </form>
 
       {company.moderationHistory && company.moderationHistory.length > 0 && (

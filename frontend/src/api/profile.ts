@@ -1,5 +1,5 @@
 import { http } from './http'
-import type { CvEntry, PendingCv, Profile, UploadUrlResponse } from './types'
+import type { CvEntry, PendingCv, Profile, Suggestion, UploadUrlResponse } from './types'
 
 export function getProfile(): Promise<{ profile: Profile }> {
   return http.get('/profile')
@@ -17,6 +17,21 @@ export function updateProfile(params: {
   transcriptS3Key?: string
 }): Promise<{ profile: Profile }> {
   return http.post('/profile', { body: params })
+}
+
+export function updateConsents(params: {
+  discoverable?: boolean
+  representedByPartner?: boolean
+  aiScoring?: boolean
+}): Promise<{ profile: Profile }> {
+  return http.patch('/profile/consents', { body: params })
+}
+
+export function discoverApplicants(params: { skill?: string; city?: string }): Promise<{
+  count: number
+  applicants: { applicantId: string; fullName?: string; skills: string[]; fieldOfStudy?: string; city?: string }[]
+}> {
+  return http.get('/applicants/discover', { query: params })
 }
 
 export function createProfileUploadUrl(params: {
@@ -45,4 +60,17 @@ export function confirmCvUpload(params: {
 
 export function listCvs(): Promise<{ cvs: CvEntry[]; totalUploaded: number }> {
   return http.get('/profile/cvs')
+}
+
+export function getSuggestions(
+  cvId: string
+): Promise<{ cvId: string; suggestions: Suggestion[]; profile: Profile }> {
+  return http.get(`/profile/cvs/${cvId}/suggestions`)
+}
+
+export function acceptSuggestions(params: {
+  cvId: string
+  accepted: { field: string; value: string }[]
+}): Promise<{ profile: Profile; accepted: Record<string, string | string[]> }> {
+  return http.post('/profile/suggestions/accept', { body: params })
 }

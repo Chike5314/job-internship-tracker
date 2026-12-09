@@ -46,6 +46,11 @@ class PersistenceStack(cdk.Stack):
             ),
             removal_policy=removal,
         )
+        self.users_table.add_global_secondary_index(
+            index_name="DiscoveryIndex",
+            partition_key=dynamodb.Attribute(name="discoveryStatus", type=dynamodb.AttributeType.STRING),
+            sort_key=dynamodb.Attribute(name="createdAt", type=dynamodb.AttributeType.STRING),
+        )
 
         self.companies_table = dynamodb.Table(
             self,
@@ -68,6 +73,145 @@ class PersistenceStack(cdk.Stack):
             ),
             sort_key=dynamodb.Attribute(
                 name="createdAt", type=dynamodb.AttributeType.STRING
+            ),
+        )
+
+        self.organisations_table = dynamodb.Table(
+            self,
+            "OrganisationsTable",
+            table_name=f"{config.prefix}-organisations",
+            partition_key=dynamodb.Attribute(
+                name="organisationId", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=True
+            ),
+            removal_policy=removal,
+        )
+        self.organisations_table.add_global_secondary_index(
+            index_name="VerificationStatusIndex",
+            partition_key=dynamodb.Attribute(
+                name="verificationStatus", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="createdAt", type=dynamodb.AttributeType.STRING
+            ),
+        )
+
+        self.verification_documents_table = dynamodb.Table(
+            self,
+            "VerificationDocumentsTable",
+            table_name=f"{config.prefix}-verification-documents",
+            partition_key=dynamodb.Attribute(
+                name="companyId", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="documentId", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=True
+            ),
+            removal_policy=removal,
+        )
+        self.verification_documents_table.add_global_secondary_index(
+            index_name="RetentionIndex",
+            partition_key=dynamodb.Attribute(
+                name="retentionStatus", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="deleteAfter", type=dynamodb.AttributeType.NUMBER
+            ),
+        )
+
+        self.partners_table = dynamodb.Table(
+            self,
+            "PartnersTable",
+            table_name=f"{config.prefix}-partners",
+            partition_key=dynamodb.Attribute(
+                name="partnerId", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=True
+            ),
+            removal_policy=removal,
+        )
+        self.partners_table.add_global_secondary_index(
+            index_name="PartnerVerificationIndex",
+            partition_key=dynamodb.Attribute(
+                name="verificationStatus", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="createdAt", type=dynamodb.AttributeType.STRING
+            ),
+        )
+
+        self.partner_verification_items_table = dynamodb.Table(
+            self,
+            "PartnerVerificationItemsTable",
+            table_name=f"{config.prefix}-partner-verification-items",
+            partition_key=dynamodb.Attribute(
+                name="partnerId", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="itemId", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=True
+            ),
+            removal_policy=removal,
+        )
+
+        # FR-15.1 and FR-15.2. A company is an organisation and each login
+        # holds an independent membership in this table.
+        self.members_table = dynamodb.Table(
+            self,
+            "MembersTable",
+            table_name=f"{config.prefix}-members",
+            partition_key=dynamodb.Attribute(
+                name="companyId", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="userId", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=True
+            ),
+            removal_policy=removal,
+        )
+        self.members_table.add_global_secondary_index(
+            index_name="UserMembershipIndex",
+            partition_key=dynamodb.Attribute(
+                name="userId", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="companyId", type=dynamodb.AttributeType.STRING
+            ),
+        )
+        # FR-15.3. Pending team invitations hold a hashed token only. The raw
+        # token exists in the email link and is never written to DynamoDB.
+        self.invitations_table = dynamodb.Table(
+            self,
+            "TeamInvitationsTable",
+            table_name=f"{config.prefix}-team-invitations",
+            partition_key=dynamodb.Attribute(
+                name="invitationId", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=True
+            ),
+            time_to_live_attribute="expiresAt",
+            removal_policy=removal,
+        )
+        self.invitations_table.add_global_secondary_index(
+            index_name="TokenHashIndex",
+            partition_key=dynamodb.Attribute(
+                name="tokenHash", type=dynamodb.AttributeType.STRING
             ),
         )
 
@@ -275,7 +419,9 @@ class PersistenceStack(cdk.Stack):
         # FR-1.2 and FR-1.3. Admin is created by hand, never by self service.
         for group_name, description, precedence in (
             ("Applicants", "Individuals applying to postings.", 30),
-            ("Recruiters", "Verified company accounts publishing postings.", 20),
+            ("Companies", "Company owners and team members.", 20),
+            ("Recruiters", "Retained empty for migration rollback.", 20),
+            ("TalentPartners", "Talent partners awaiting verification or presenting candidates.", 25),
             ("Admins", "Platform operators who verify companies and moderate.", 10),
         ):
             cognito.CfnUserPoolGroup(

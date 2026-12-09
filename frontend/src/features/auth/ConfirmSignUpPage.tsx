@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthProvider'
 import { registerCompany } from '@/api/company'
+import { registerPartner, type PartnerType } from '@/api/partners'
 import { authErrorMessage } from '@/auth/authErrors'
 import { Button } from '@/ui/Button'
 import { ButtonLink } from '@/ui/ButtonLink'
@@ -14,6 +15,8 @@ interface CompanyDetails {
   companyName: string
   contactEmail: string
   companyWebsiteUrl: string
+  rccmNumber: string
+  niu: string
   officeAddress?: string
   googleMapsUrl?: string
 }
@@ -24,6 +27,12 @@ interface LocationState {
   /** Present when a company registered: its record is created here, once the
    *  confirmation has signed the caller in and there is somebody to own it. */
   company?: CompanyDetails
+  partner?: {
+    partnerType: PartnerType
+    displayName: string
+    rccmNumber?: string
+    niu?: string
+  }
 }
 
 export function ConfirmSignUpPage() {
@@ -31,14 +40,16 @@ export function ConfirmSignUpPage() {
   const location = useLocation()
   const routed = location.state as LocationState | null
   const company = routed?.company
+  const partner = routed?.partner
 
   const [email, setEmail] = useState(routed?.email ?? '')
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [done, setDone] = useState<'applicant' | 'company' | null>(null)
+  const [done, setDone] = useState<'applicant' | 'company' | 'partner' | null>(null)
   const [companyUnsaved, setCompanyUnsaved] = useState(false)
+  const [partnerUnsaved, setPartnerUnsaved] = useState(false)
   // Confirming signs the person in. Without this, the signed-in redirect below
   // would fire the moment that happens and skip the screen saying what comes
   // next. It is set before the request goes out, so it is always committed
@@ -46,7 +57,18 @@ export function ConfirmSignUpPage() {
   const [confirming, setConfirming] = useState(false)
 
   if (status === 'signedIn' && !confirming && !done) {
-    return <Navigate to={identity?.groups?.includes('Recruiters') ? '/company' : '/dashboard'} replace />
+    return (
+      <Navigate
+        to={
+          identity?.groups?.includes('Companies')
+            ? '/company'
+            : identity?.groups?.includes('TalentPartners')
+              ? '/partner/verification'
+              : '/dashboard'
+        }
+        replace
+      />
+    )
   }
 
   if (done === 'applicant') {
@@ -95,6 +117,23 @@ export function ConfirmSignUpPage() {
     )
   }
 
+  if (done === 'partner' && partner) {
+    return (
+      <div className={styles.panel}>
+        <div className={styles.done}>
+          <span className={[styles.chip, styles.chipPending].join(' ')}>Pending verification</span>
+          <h1 className={styles.title}>Thanks. Your partner profile is in review.</h1>
+          <p className={styles.subtitle}>
+            Upload the evidence for your partner type. You can act on the platform after verification.
+          </p>
+          <ButtonLink variant="primary" to="/partner/verification" className={styles.submit}>
+            Continue to verification
+          </ButtonLink>
+        </div>
+      </div>
+    )
+  }
+
   async function saveCompany(details: CompanyDetails) {
     try {
       await registerCompany(details)
@@ -103,6 +142,17 @@ export function ConfirmSignUpPage() {
     } catch {
       setCompanyUnsaved(true)
       setError('Your account is confirmed, but the company details did not save. Try again.')
+    }
+  }
+
+  async function savePartner(details: NonNullable<LocationState['partner']>) {
+    try {
+      await registerPartner(details)
+      setPartnerUnsaved(false)
+      setDone('partner')
+    } catch {
+      setPartnerUnsaved(true)
+      setError('Your account is confirmed, but the partner details did not save. Try again.')
     }
   }
 
@@ -121,6 +171,7 @@ export function ConfirmSignUpPage() {
       return
     }
     if (company) await saveCompany(company)
+    else if (partner) await savePartner(partner)
     else setDone('applicant')
     setSubmitting(false)
   }
@@ -156,6 +207,30 @@ export function ConfirmSignUpPage() {
               setSubmitting(true)
               setError(null)
               await saveCompany(company)
+              setSubmitting(false)
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (partnerUnsaved && partner) {
+    return (
+      <div className={styles.panel}>
+        <div className={styles.done}>
+          <h1 className={styles.title}>Almost there</h1>
+          {error && <p role="alert" className={styles.error}>{error}</p>}
+          <Button
+            variant="primary"
+            className={styles.submit}
+            loading={submitting}
+            onClick={async () => {
+              setSubmitting(true)
+              setError(null)
+              await savePartner(partner)
               setSubmitting(false)
             }}
           >

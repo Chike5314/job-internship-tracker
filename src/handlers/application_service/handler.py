@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 import boto3
 from boto3.dynamodb.conditions import Key
 
-from common import config, documents, dynamo, storage
+from common import config, documents, dynamo, storage, team
 from common import interviews as interview_calendar
 from common.access import (
     assert_can_read_application,
@@ -139,6 +139,8 @@ def submit_application(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     job = get_job(job_id_value)
     _assert_posting_open(job)
+    applicant_profile = dynamo.users().get_item(Key={"userId": caller.user_id}).get("Item") or {}
+    consents = applicant_profile.get("consents") or {}
 
     requirements = job.get("documentRequirements") or []
     supplied_documents = storage_keys_from(body.get("documents"), caller.user_id)
@@ -170,6 +172,8 @@ def submit_application(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         "answers": answers,
         "appliedAt": now_iso(),
     }
+    if consents.get("aiScoring", False):
+        item["matchScoreState"] = "PENDING"
     if cover_letter:
         item["coverLetter"] = cover_letter
 
@@ -319,12 +323,12 @@ def get_application_detail(event: Dict[str, Any], _context: Any) -> Dict[str, An
     application = get_application(path_param(event, "id"))
     assert_can_read_application(caller, application)
 
-    if (
-        caller.is_recruiter
-        and not caller.is_admin
-        and application.get("status") == SUBMITTED
-    ):
-        application = _open_for_review(application, caller.user_id)
+    if caller.is_company and not caller.is_admin and application.get("status") == SUBMITTED:
+        membership = team.require_team_read(
+            caller, str(application.get("companyId", ""))
+        )
+        if membership.get("role") in (team.OWNER, team.RECRUITER):
+            application = _open_for_review(application, caller.user_id)
 
     job = dynamo.jobs().get_item(Key={"jobId": application["jobId"]}).get("Item") or {}
 
@@ -440,7 +444,8 @@ def change_status(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     caller = get_caller(event)
     application = get_application(path_param(event, "id"))
 
-    if caller.is_recruiter and application.get("companyId") == caller.user_id:
+    if caller.is_company:
+        team.require_team_write(caller, str(application.get("companyId", "")))
         actor_role = "RECRUITER"
     elif caller.is_applicant and application.get("applicantId") == caller.user_id:
         actor_role = "APPLICANT"
@@ -513,10 +518,10 @@ def reinstate(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     route can produce.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     application = get_application(path_param(event, "id"))
-    if caller.is_recruiter and application.get("companyId") != caller.user_id:
-        raise ForbiddenError("You are not allowed to work with this application.")
+    if caller.is_company:
+        team.require_team_write(caller, str(application.get("companyId", "")))
 
     if application.get("status") != REJECTED:
         raise InvalidTransitionError(
@@ -596,10 +601,9 @@ def schedule_interview(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     the calendar and for the applicant.
     """
     caller = get_caller(event)
-    caller.require("Recruiters")
+    caller.require("Companies")
     application = get_application(path_param(event, "id"))
-    if application.get("companyId") != caller.user_id:
-        raise ForbiddenError("You are not allowed to work with this application.")
+    team.require_team_write(caller, str(application.get("companyId", "")))
 
     body = parse_body(event)
     existing: List[Dict[str, Any]] = list(application.get("interviews") or [])
@@ -682,9 +686,14 @@ def update_interview(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     caller = get_caller(event)
     application = get_application(path_param(event, "id"))
 
-    is_recruiter = caller.is_recruiter and application.get("companyId") == caller.user_id
+    is_company = caller.is_company
+    if is_company:
+        try:
+            team.require_team_write(caller, str(application.get("companyId", "")))
+        except ForbiddenError:
+            is_company = False
     is_applicant = caller.is_applicant and application.get("applicantId") == caller.user_id
-    if not (is_recruiter or is_applicant):
+    if not (is_company or is_applicant):
         raise ForbiddenError("You are not allowed to work with this application.")
 
     interviews: List[Dict[str, Any]] = list(application.get("interviews") or [])
@@ -700,7 +709,7 @@ def update_interview(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     if action in ("CONFIRM", "DECLINE") and not is_applicant:
         raise ForbiddenError("Only the applicant can answer an interview invitation.")
-    if action in ("RESCHEDULE", "CANCEL", "COMPLETE") and not is_recruiter:
+    if action in ("RESCHEDULE", "CANCEL", "COMPLETE") and not is_company:
         raise ForbiddenError(
             "Only the recruiter can reschedule, cancel or complete an interview."
         )
@@ -851,6 +860,10 @@ def _status_view(application: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "applicationId": application.get("applicationId"),
         "status": application.get("status"),
+        "matchScore": application.get("matchScore"),
+        "matchStrengths": application.get("matchStrengths"),
+        "matchGaps": application.get("matchGaps"),
+        "matchScoreState": application.get("matchScoreState"),
         "statusHistory": application.get("statusHistory", []),
         "isFinal": application.get("status") in FINAL_STATUSES,
     }
@@ -866,6 +879,10 @@ def _applicant_view(
         "companyName": job.get("companyName"),
         "opportunityType": application.get("opportunityType"),
         "status": application.get("status"),
+        "matchScore": application.get("matchScore"),
+        "matchStrengths": application.get("matchStrengths"),
+        "matchGaps": application.get("matchGaps"),
+        "matchScoreState": application.get("matchScoreState"),
         "appliedAt": application.get("appliedAt"),
         "lastEditedAt": application.get("lastEditedAt"),
         # FR-5.13. The interface greys out the edit control from this flag
@@ -900,6 +917,10 @@ def _recruiter_view(application: Dict[str, Any], job: Dict[str, Any]) -> Dict[st
             "academicInfo": applicant.get("academicInfo", {}),
         },
         "status": application.get("status"),
+        "matchScore": application.get("matchScore"),
+        "matchStrengths": application.get("matchStrengths"),
+        "matchGaps": application.get("matchGaps"),
+        "matchScoreState": application.get("matchScoreState"),
         "statusHistory": application.get("statusHistory", []),
         "appliedAt": application.get("appliedAt"),
         # FR-5.15. The recruiter sees when the applicant last touched it.
