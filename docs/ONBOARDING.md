@@ -67,13 +67,13 @@ Seeded test accounts for the development deployment are in `CLAUDE.md`.
 ## Your first task
 
 1. Open the SCRUM board and find the top story in your name. Read its "Done when" line.
-2. Open the repository's Issues tab and find the task issues for that story, titled `SCRUM-<number> ...`. If there are none, break the story into task issues with the Task template, one per piece of work that fits a single pull request. Assign the first one to yourself and move the story to In Progress.
+2. Open the repository's Issues tab and filter on "Assigned to me". Chike creates the task issues for every story and assigns them, so your work is already there, titled `SCRUM-<number> ...`. If something is missing or too big for one pull request, ask Chike.
 3. Create the branch: `git switch -c SCRUM-<number>-short-title` from an up to date `dev`.
 4. Build until the task's "Done when" line is true, with tests.
 5. Run the checks in `AGENTS.md` and fix what fails.
 6. Push and open a pull request using the template, with `Closes #<issue number>` in the description. Request a review from Chike.
 7. Answer review comments with commits. Chike merges when it is approved and CI is green, and the merge closes the task issue.
-8. After the merge, the pipeline deploys to the development account. Check your change there. When every task of the story is closed, move the story to Done.
+8. After the merge, check your change once it reaches the development account. Jira follows on its own: the story moved to In Progress when your first pull request opened, and Chike moves it to Done when every task is closed.
 
 ## Working with an AI tool
 
