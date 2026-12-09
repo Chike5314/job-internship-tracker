@@ -74,16 +74,16 @@ export async function mockApi(page: Page) {
 export const test = base.extend<{ api: void; pageErrors: string[] }>({
   // Automatic, so no test can reach a real backend by forgetting to ask for it.
   api: [
-    async ({ page }, use) => {
+    async ({ page }, provide) => {
       await mockApi(page)
-      await use()
+      await provide()
     },
     { auto: true },
   ],
-  pageErrors: async ({ page }, use) => {
+  pageErrors: async ({ page }, provide) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
-    await use(errors)
+    await provide(errors)
   },
 })
 
