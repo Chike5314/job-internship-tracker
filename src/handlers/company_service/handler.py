@@ -18,10 +18,20 @@ from typing import Any, Dict, List, Optional
 
 from boto3.dynamodb.conditions import Key
 
-from common import alerts, cognito, config, dynamo, email, notifications, storage
-from common.access import assert_owns_company, get_company
+from common import (
+    alerts,
+    cognito,
+    config,
+    dynamo,
+    email,
+    notifications,
+    storage,
+    team,
+)
+from common.access import assert_can_read_company, assert_owns_company, get_company
 from common.auth import get_caller
-from common.errors import ConflictError, ValidationError
+from common.errors import ConflictError, ForbiddenError, ValidationError
+from common.ids import company_id as new_company_id
 from common.responses import created, ok
 from common.router import Router, api_handler, parse_body, path_param, query_params
 from common.time_utils import now_iso
@@ -64,6 +74,8 @@ def register_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     admin approves it.
     """
     caller = get_caller(event)
+    if team.resolve_company_id(caller):
+        raise ConflictError("This account is already registered as a company.")
     body = parse_body(event)
     errors = Errors()
 
@@ -74,6 +86,7 @@ def register_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     item = {
         "companyId": caller.user_id,
+        "organisationId": caller.user_id,
         "companyName": company_name,
         "contactEmail": contact_email,
         "companyWebsiteUrl": website,
@@ -88,11 +101,19 @@ def register_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         item["googleMapsUrl"] = maps_url
 
     try:
-        dynamo.companies().put_item(
-            Item=item, ConditionExpression="attribute_not_exists(companyId)"
+        dynamo.organisations().put_item(
+            Item=item, ConditionExpression="attribute_not_exists(organisationId)"
         )
-    except dynamo.companies().meta.client.exceptions.ConditionalCheckFailedException:
+    except dynamo.organisations().meta.client.exceptions.ConditionalCheckFailedException:
         raise ConflictError("This account is already registered as a company.")
+
+    team.ensure_member(
+        item["companyId"],
+        caller.user_id,
+        role=team.OWNER,
+        invited_email=contact_email,
+        invited_by=caller.user_id,
+    )
 
     notifications.record(
         caller.user_id,
@@ -117,9 +138,15 @@ def get_my_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     from the token and nothing is taken from the path at all.
     """
     caller = get_caller(event)
-    caller.require("Recruiters")
-    company = get_company(caller.user_id)
-    return ok({"company": _public_view(company, full=True)})
+    caller.require("Companies")
+    company_id = team.resolve_company_id(caller)
+    if not company_id:
+        raise ForbiddenError("You are not a member of a company.")
+    company = get_company(company_id)
+    membership = assert_can_read_company(caller, company_id)
+    view = _public_view(company, full=True)
+    view["membershipRole"] = membership["role"]
+    return ok({"company": view})
 
 
 @router.route("POST", "/companies/logo-upload-url")
@@ -131,8 +158,12 @@ def company_logo_upload_url(event: Dict[str, Any], _context: Any) -> Dict[str, A
     S3, so issuing the URL is not evidence that anything arrived.
     """
     caller = get_caller(event)
-    caller.require("Recruiters")
-    company = get_company(caller.user_id)
+    caller.require("Companies")
+    company_id = team.resolve_company_id(caller)
+    if not company_id:
+        raise ForbiddenError("You are not a member of a company.")
+    company = get_company(company_id)
+    team.require_team_write(caller, company_id)
     body = parse_body(event)
     errors = Errors()
     file_info = validate_upload_request(
@@ -156,7 +187,10 @@ def get_company_details(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     the public view is returned. The account itself reads its full record
     through GET /companies/mine.
     """
-    company = get_company(path_param(event, "id"))
+    company_id = team.resolve_company_id_for_user(path_param(event, "id"))
+    if not company_id:
+        company_id = path_param(event, "id")
+    company = get_company(company_id)
     return ok({"company": _public_view(company, full=False)})
 
 
@@ -169,11 +203,12 @@ def update_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     corrected without losing verified standing.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
     assert_owns_company(caller, company_id)
 
     company = get_company(company_id)
+    company_id = str(company["companyId"])
     body = parse_body(event)
     errors = Errors()
     changes: Dict[str, Any] = {}
@@ -229,8 +264,11 @@ def set_verification_status(event: Dict[str, Any], _context: Any) -> Dict[str, A
     """
     caller = get_caller(event)
     caller.require("Admins")
-    company_id = path_param(event, "id")
+    company_id = team.resolve_company_id_for_user(path_param(event, "id"))
+    if not company_id:
+        company_id = path_param(event, "id")
     company = get_company(company_id)
+    company_id = str(company["companyId"])
 
     body = parse_body(event)
     errors = Errors()
@@ -296,11 +334,11 @@ def set_verification_status(event: Dict[str, Any], _context: Any) -> Dict[str, A
 def admin_create_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """An admin onboarding a company that is not going to register itself.
 
-    A recruiter account is a Cognito account, and companyId is that account's
+    A company login is a Cognito account, and companyId is that account's
     subject identifier, so there is no such thing here as a company record
     waiting for somebody to claim it. Creating the company therefore means
     creating the account: Cognito emails the address a temporary password, the
-    account is placed in Recruiters, and the record is written against the new
+    account is placed in Companies, and the record is written against the new
     subject identifier.
 
     The account is created already verified by default, because an admin typing
@@ -320,7 +358,7 @@ def admin_create_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]
     verify_now = coerce_bool(body.get("verifyNow", True), default=True)
 
     try:
-        created_account = cognito.admin_create_recruiter(
+        created_account = cognito.admin_create_company(
             email=contact_email, company_name=company_name
         )
     except cognito.AccountExistsError:
@@ -333,10 +371,11 @@ def admin_create_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]
             "The account could not be created. Check the address and try again."
         )
 
-    company_id = created_account["userId"]
+    company_id = new_company_id()
     now = now_iso()
     item: Dict[str, Any] = {
         "companyId": company_id,
+        "organisationId": company_id,
         "companyName": company_name,
         "contactEmail": contact_email,
         "companyWebsiteUrl": website,
@@ -366,7 +405,14 @@ def admin_create_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]
         if subscription:
             item["alertSubscriptionArn"] = subscription
 
-    dynamo.companies().put_item(Item=item)
+    dynamo.organisations().put_item(Item=item)
+    team.ensure_member(
+        company_id,
+        created_account["userId"],
+        role=team.OWNER,
+        invited_email=contact_email,
+        invited_by=caller.user_id,
+    )
 
     notifications.record(
         company_id,
@@ -417,7 +463,7 @@ def admin_overview(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     counts = {
         "users": dynamo.approximate_count(dynamo.users()),
-        "companies": dynamo.approximate_count(dynamo.companies()),
+        "companies": dynamo.approximate_count(dynamo.organisations()),
         "postings": dynamo.approximate_count(dynamo.jobs()),
         "applications": dynamo.approximate_count(dynamo.applications()),
     }
@@ -425,7 +471,7 @@ def admin_overview(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     # The verification queue is the number an admin actually acts on, so it is
     # counted exactly off the index rather than read from table metadata.
     pending = dynamo.query_all(
-        dynamo.companies(),
+        dynamo.organisations(),
         key_condition=Key("verificationStatus").eq(PENDING),
         index_name="VerificationStatusIndex",
         limit=500,
@@ -454,7 +500,7 @@ def list_companies(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         )
 
     items = dynamo.query_all(
-        dynamo.companies(),
+        dynamo.organisations(),
         key_condition=Key("verificationStatus").eq(status),
         index_name="VerificationStatusIndex",
         limit=200,
@@ -481,8 +527,8 @@ def _apply(
             names[alias] = field
             aliases.append(alias)
         expression = f"{expression} REMOVE " + ", ".join(aliases)
-    return dynamo.companies().update_item(
-        Key={"companyId": company_id},
+    return dynamo.organisations().update_item(
+        Key={"organisationId": company_id},
         UpdateExpression=expression,
         ExpressionAttributeNames=names,
         ExpressionAttributeValues=values,

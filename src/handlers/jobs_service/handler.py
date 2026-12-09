@@ -22,10 +22,12 @@ from typing import Any, Dict, List, Optional
 
 from boto3.dynamodb.conditions import Attr, Key
 
-from common import config, documents, dynamo, storage
+from common import config, documents, dynamo, storage, team
 from common import interviews as interview_calendar
 from common.access import (
     assert_owns_company,
+    assert_can_read_company,
+    assert_can_read_job,
     assert_owns_job,
     find_company,
     find_user,
@@ -91,8 +93,12 @@ POSTING_TRANSITIONS = {
 def create_job(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """FR-4.1, FR-4.13 and FR-4.15. A posting is always created in DRAFT."""
     caller = get_caller(event)
-    caller.require("Recruiters")
-    company = get_company(caller.user_id)
+    caller.require("Companies")
+    company_id = team.resolve_company_id(caller)
+    if not company_id:
+        raise ForbiddenError("You are not a member of a company.")
+    team.require_team_write(caller, company_id)
+    company = get_company(company_id)
 
     body = parse_body(event)
     errors = Errors()
@@ -117,7 +123,7 @@ def create_job(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     item: Dict[str, Any] = {
         "jobId": new_job_id(),
-        "companyId": caller.user_id,
+        "companyId": company_id,
         "companyName": company.get("companyName"),
         "title": title,
         "description": description,
@@ -153,7 +159,7 @@ def update_job(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     gate the whole trust model rests on.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     job = get_job(path_param(event, "id"))
     assert_owns_job(caller, job)
 
@@ -289,10 +295,17 @@ def list_my_jobs(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     optional.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
+    if caller.is_admin:
+        company_id = query_params(event).get("companyId")
+    else:
+        company_id = team.resolve_company_id(caller)
+    if not company_id:
+        raise ForbiddenError("You are not a member of a company.")
+    assert_can_read_company(caller, company_id)
     items = dynamo.query_all(
         dynamo.jobs(),
-        key_condition=Key("companyId").eq(caller.user_id),
+        key_condition=Key("companyId").eq(company_id),
         index_name="CompanyIndex",
         limit=200,
     )
@@ -313,10 +326,12 @@ def get_my_job(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     way shows whose it is.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     job = get_job(path_param(event, "id"))
-    if not caller.is_admin and job.get("companyId") != caller.user_id:
-        raise ForbiddenError("That posting belongs to another company.")
+    if caller.is_admin:
+        pass
+    else:
+        assert_can_read_job(caller, job)
 
     company = find_company(job.get("companyId", ""))
     return ok(
@@ -439,9 +454,9 @@ def _has_applied(applicant_id: str, job_id_value: str) -> bool:
 def list_job_applications(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """FR-6.8 and FR-6.9."""
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     job = get_job(path_param(event, "id"))
-    assert_owns_job(caller, job)
+    assert_can_read_job(caller, job)
 
     params = query_params(event)
     status_filter = params.get("status")
@@ -482,7 +497,7 @@ def bulk_status(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     success or failure, which is what makes the result usable in the interface.
     """
     caller = get_caller(event)
-    caller.require("Recruiters")
+    caller.require("Companies")
     job = get_job(path_param(event, "id"))
     assert_owns_job(caller, job)
 
@@ -583,9 +598,10 @@ def company_interviews(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     come back separately rather than being mixed into the days ahead.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
-    assert_owns_company(caller, company_id)
+    company_id = team.resolve_company_id_for_user(company_id) or company_id
+    assert_can_read_company(caller, company_id)
 
     params = query_params(event)
     moment = now_iso()
@@ -670,9 +686,9 @@ def _plus_days(moment: str, days: int) -> str:
 def job_analytics(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """FR-10.1, FR-10.3 and FR-10.4. Computed on read from statusHistory."""
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     job = get_job(path_param(event, "id"))
-    assert_owns_job(caller, job)
+    assert_can_read_job(caller, job)
 
     applications = dynamo.query_all(
         dynamo.applications(),
@@ -713,9 +729,10 @@ def company_applicants(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     GetItem per person stops being acceptable.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
-    assert_owns_company(caller, company_id)
+    company_id = team.resolve_company_id_for_user(company_id) or company_id
+    assert_can_read_company(caller, company_id)
 
     postings = dynamo.query_all(
         dynamo.jobs(),
@@ -755,9 +772,10 @@ def company_analytics(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     4.6 records why a dedicated index is not added for this yet.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
-    assert_owns_company(caller, company_id)
+    company_id = team.resolve_company_id_for_user(company_id) or company_id
+    assert_can_read_company(caller, company_id)
 
     postings = dynamo.query_all(
         dynamo.jobs(),
@@ -838,8 +856,9 @@ def export_applications(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     size limit. Documents themselves are never included.
     """
     caller = get_caller(event)
-    caller.require("Recruiters", "Admins")
+    caller.require("Companies", "Admins")
     company_id = path_param(event, "id")
+    company_id = team.resolve_company_id_for_user(company_id) or company_id
     assert_owns_company(caller, company_id)
 
     body = parse_body(event)
@@ -933,7 +952,7 @@ def _job_view(job: Dict[str, Any], *, full: bool) -> Dict[str, Any]:
 
 
 def _company_snippet(company: Dict[str, Any], job: Dict[str, Any]) -> Dict[str, Any]:
-    """FR-4.3. Read from the Companies table at display time, never copied.
+    """FR-4.3. Read the Organisation at display time, never copied.
 
     A company that corrects its website should not leave stale links on every
     posting it has ever created.

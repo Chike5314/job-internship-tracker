@@ -19,6 +19,11 @@ def _resource():
     return boto3.resource("dynamodb")
 
 
+@functools.lru_cache(maxsize=1)
+def transact_client():
+    return boto3.client("dynamodb")
+
+
 @functools.lru_cache(maxsize=8)
 def table(name: str):
     return _resource().Table(name)
@@ -30,6 +35,14 @@ def users():
 
 def companies():
     return table(config.COMPANIES_TABLE)
+
+
+def organisations():
+    return table(config.ORGANISATIONS_TABLE)
+
+
+def members():
+    return table(config.MEMBERS_TABLE)
 
 
 def jobs():
@@ -92,6 +105,7 @@ def query_all(
     scan_forward: bool = False,
     limit: Optional[int] = None,
     page_cap: int = 20,
+    consistent_read: bool = False,
 ) -> List[Dict[str, Any]]:
     """Query with pagination, capped so one request cannot run away.
 
@@ -106,6 +120,8 @@ def query_all(
     }
     if index_name:
         kwargs["IndexName"] = index_name
+    elif consistent_read:
+        kwargs["ConsistentRead"] = True
     if filter_expression is not None:
         kwargs["FilterExpression"] = filter_expression
 

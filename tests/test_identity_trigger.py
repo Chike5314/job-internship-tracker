@@ -12,18 +12,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from handlers.identity_service.handler import (  # noqa: E402
     APPLICANTS,
-    RECRUITERS,
+    COMPANIES,
     _intended_group,
 )
 
 # Selected by the smoke and sanity pipeline (.github/workflows/smoke-sanity.yml).
 pytestmark = pytest.mark.sanity
 
-
 @pytest.mark.smoke
-def test_a_company_sign_up_goes_to_recruiters():
+def test_a_company_sign_up_goes_to_companies():
     for marker in ("company", "recruiter", "employer", "Company", " COMPANY "):
-        assert _intended_group({"custom:accountType": marker}) == RECRUITERS
+        assert _intended_group({"custom:accountType": marker}) == COMPANIES
 
 
 @pytest.mark.smoke

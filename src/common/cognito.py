@@ -4,8 +4,8 @@ This is the only place in the system that creates a Cognito account. Everything
 else lets people sign themselves up, and the identity trigger puts them in a
 group from there.
 
-FR-1.3 still holds. Nothing here can create an admin: the only group this module
-will ever write is Recruiters.
+FR-1.3 still holds. Nothing here can create an admin: the company group is
+Companies.
 """
 import functools
 import logging
@@ -17,7 +17,7 @@ from common import config
 
 logger = logging.getLogger(__name__)
 
-RECRUITERS = "Recruiters"
+COMPANIES = "Companies"
 
 
 class AccountExistsError(Exception):
@@ -33,8 +33,8 @@ def _idp():
     return boto3.client("cognito-idp")
 
 
-def admin_create_recruiter(*, email: str, company_name: str) -> Dict[str, Any]:
-    """Creates a recruiter account and returns its subject identifier.
+def admin_create_company(*, email: str, company_name: str) -> Dict[str, Any]:
+    """Creates a company owner account and returns its subject identifier.
 
     Cognito generates the temporary password and emails it, so no password is
     ever chosen, logged or returned here. The account is created in a state that
@@ -74,12 +74,12 @@ def admin_create_recruiter(*, email: str, company_name: str) -> Dict[str, Any]:
 
     try:
         client.admin_add_user_to_group(
-            UserPoolId=config.USER_POOL_ID, Username=username, GroupName=RECRUITERS
+            UserPoolId=config.USER_POOL_ID, Username=username, GroupName=COMPANIES
         )
     except Exception as exc:  # noqa: BLE001
         # The account exists but cannot act as a recruiter, which is worse than
         # no account at all, so it is removed rather than left half configured.
-        logger.exception("could not place a new account in the recruiter group")
+        logger.exception("could not place a new account in the Companies group")
         try:
             client.admin_delete_user(
                 UserPoolId=config.USER_POOL_ID, Username=username

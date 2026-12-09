@@ -8,6 +8,6 @@ import type { Identity } from './authApi'
 export function homeFor(identity: Identity | null): string {
   const groups = identity?.groups ?? []
   if (groups.includes('Admins')) return '/admin'
-  if (groups.includes('Recruiters')) return '/company'
+  if (groups.includes('Companies')) return '/company'
   return '/dashboard'
 }

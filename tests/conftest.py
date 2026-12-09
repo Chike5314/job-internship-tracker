@@ -24,6 +24,8 @@ os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
 os.environ["STAGE"] = "test"
 os.environ["USERS_TABLE"] = "test-users"
 os.environ["COMPANIES_TABLE"] = "test-companies"
+os.environ["ORGANISATIONS_TABLE"] = "test-organisations"
+os.environ["MEMBERS_TABLE"] = "test-members"
 os.environ["JOBS_TABLE"] = "test-jobs"
 os.environ["APPLICATIONS_TABLE"] = "test-applications"
 os.environ["NOTIFICATIONS_TABLE"] = "test-notifications"
@@ -49,6 +51,7 @@ def _clear_cached_clients():
 
     for cached in (
         dynamo._resource,
+        dynamo.transact_client,
         dynamo.table,
         storage._client,
         email._client,
@@ -84,6 +87,50 @@ def _create_tables(ddb):
                 "KeySchema": [
                     {"AttributeName": "verificationStatus", "KeyType": "HASH"},
                     {"AttributeName": "createdAt", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-organisations",
+        KeySchema=[{"AttributeName": "organisationId", "KeyType": "HASH"}],
+        AttributeDefinitions=[
+            {"AttributeName": "organisationId", "AttributeType": "S"},
+            {"AttributeName": "verificationStatus", "AttributeType": "S"},
+            {"AttributeName": "createdAt", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "VerificationStatusIndex",
+                "KeySchema": [
+                    {"AttributeName": "verificationStatus", "KeyType": "HASH"},
+                    {"AttributeName": "createdAt", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-members",
+        KeySchema=[
+            {"AttributeName": "companyId", "KeyType": "HASH"},
+            {"AttributeName": "userId", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "companyId", "AttributeType": "S"},
+            {"AttributeName": "userId", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "UserMembershipIndex",
+                "KeySchema": [
+                    {"AttributeName": "userId", "KeyType": "HASH"},
+                    {"AttributeName": "companyId", "KeyType": "RANGE"},
                 ],
                 "Projection": {"ProjectionType": "ALL"},
             }
@@ -220,6 +267,9 @@ def aws(monkeypatch):
         boto3.client("ses", region_name=REGION).verify_email_identity(
             EmailAddress="no-reply@example.com"
         )
+        boto3.client("ses", region_name=REGION).verify_email_identity(
+            EmailAddress="invitee@example.com"
+        )
 
         from common import config
 
@@ -283,12 +333,3 @@ def call(handler, *args, **kwargs):
 
     response = handler(event(*args, **kwargs), None)
     return response["statusCode"], json.loads(response["body"])
-
-
-def pytest_collection_modifyitems(items):
-    """Marks everything in a test_integration_ file, so the two layers can be
-    run separately: `-m "not integration"` is the fast pass that needs no moto.
-    """
-    for item in items:
-        if "test_integration_" in item.nodeid:
-            item.add_marker(pytest.mark.integration)

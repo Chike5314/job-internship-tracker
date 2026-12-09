@@ -26,6 +26,22 @@ company, three published postings, two applicants with CVs, and five
 applications spread across the pipeline including one scheduled interview.
 Everything has been verified by `cdk synth` and by 150 tests.
 
+Version 2 company accounts are organisations. Company records live in the
+`Organisations` table, keyed by `organisationId`, which keeps each existing
+`companyId` unchanged across organisations, postings and applications. Company
+authorization uses the Cognito `Companies` group; `Recruiters` stays provisioned
+as an empty group so a migration can be rolled back.
+
+**Deploy order matters.** Existing company logins are still in `Recruiters` and
+their records are still in the old Companies table until
+`scripts/migrate_legacy_companies.py` has run. Deploying this code before the
+migration locks every existing company out. Read
+`docs/legacy-company-migration.md` first: the dry run against a sanitized
+snapshot is a required sign-off, the CLI needs an explicit version 1 timestamp
+cutoff, and company traffic stays paused through the staged rollout. The
+migration has synthetic dry run, apply, rollback and idempotency tests and has
+not yet been run against real data.
+
 Cognito hosted UI: `https://jiat-dev.auth.us-east-1.amazoncognito.com`. The app
 client only allows the authorization code OAuth flow with callback
 `http://localhost:3000` (no frontend listens there yet, so after sign in the
@@ -215,6 +231,25 @@ pip install -r requirements-dev.txt
 python -m pytest                        # everything, about 20 seconds
 python -m pytest -m "not integration"   # fast pass, under a second
 ```
+
+### Company organisation membership
+
+Team accounts use a Members DynamoDB table with a composite key of `companyId`
+and `userId`, plus `UserMembershipIndex` for the reverse lookup. Each row stores
+`role` as `OWNER`, `RECRUITER` or `VIEWER`, and `status` as `INVITED`, `ACTIVE`
+or `REMOVED`.
+
+The migration copies each version 1 company and makes its original login the
+active Owner. If an Organisation row exists without that membership, the first
+request from the original login adds it (lazy migration). Admin-created
+companies get a new organisation identifier and an Owner membership for the new
+login.
+
+Team authorization is resolved in `src/common/team.py`, not from the Cognito
+group alone. Every team member holds the `Companies` group; Owners and Recruiters
+may write, while Viewers may read postings, pipelines, applications, analytics
+and interviews. Non-members receive a 403. The frontend hides write controls for
+Viewers, but the backend checks are the ones that count.
 
 ## Decisions that shape the code
 

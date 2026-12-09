@@ -5,6 +5,8 @@ STAGE = os.environ.get("STAGE", "dev")
 
 USERS_TABLE = os.environ.get("USERS_TABLE", "")
 COMPANIES_TABLE = os.environ.get("COMPANIES_TABLE", "")
+ORGANISATIONS_TABLE = os.environ.get("ORGANISATIONS_TABLE", "")
+MEMBERS_TABLE = os.environ.get("MEMBERS_TABLE", "")
 JOBS_TABLE = os.environ.get("JOBS_TABLE", "")
 APPLICATIONS_TABLE = os.environ.get("APPLICATIONS_TABLE", "")
 NOTIFICATIONS_TABLE = os.environ.get("NOTIFICATIONS_TABLE", "")

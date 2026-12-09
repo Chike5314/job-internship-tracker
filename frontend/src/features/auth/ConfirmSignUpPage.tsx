@@ -46,7 +46,7 @@ export function ConfirmSignUpPage() {
   const [confirming, setConfirming] = useState(false)
 
   if (status === 'signedIn' && !confirming && !done) {
-    return <Navigate to={identity?.groups?.includes('Recruiters') ? '/company' : '/dashboard'} replace />
+    return <Navigate to={identity?.groups?.includes('Companies') ? '/company' : '/dashboard'} replace />
   }
 
   if (done === 'applicant') {
