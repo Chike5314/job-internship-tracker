@@ -139,6 +139,8 @@ def submit_application(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     job = get_job(job_id_value)
     _assert_posting_open(job)
+    applicant_profile = dynamo.users().get_item(Key={"userId": caller.user_id}).get("Item") or {}
+    consents = applicant_profile.get("consents") or {}
 
     requirements = job.get("documentRequirements") or []
     supplied_documents = storage_keys_from(body.get("documents"), caller.user_id)
@@ -170,6 +172,8 @@ def submit_application(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         "answers": answers,
         "appliedAt": now_iso(),
     }
+    if consents.get("aiScoring", False):
+        item["matchScoreState"] = "PENDING"
     if cover_letter:
         item["coverLetter"] = cover_letter
 
@@ -856,6 +860,10 @@ def _status_view(application: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "applicationId": application.get("applicationId"),
         "status": application.get("status"),
+        "matchScore": application.get("matchScore"),
+        "matchStrengths": application.get("matchStrengths"),
+        "matchGaps": application.get("matchGaps"),
+        "matchScoreState": application.get("matchScoreState"),
         "statusHistory": application.get("statusHistory", []),
         "isFinal": application.get("status") in FINAL_STATUSES,
     }
@@ -871,6 +879,10 @@ def _applicant_view(
         "companyName": job.get("companyName"),
         "opportunityType": application.get("opportunityType"),
         "status": application.get("status"),
+        "matchScore": application.get("matchScore"),
+        "matchStrengths": application.get("matchStrengths"),
+        "matchGaps": application.get("matchGaps"),
+        "matchScoreState": application.get("matchScoreState"),
         "appliedAt": application.get("appliedAt"),
         "lastEditedAt": application.get("lastEditedAt"),
         # FR-5.13. The interface greys out the edit control from this flag
@@ -905,6 +917,10 @@ def _recruiter_view(application: Dict[str, Any], job: Dict[str, Any]) -> Dict[st
             "academicInfo": applicant.get("academicInfo", {}),
         },
         "status": application.get("status"),
+        "matchScore": application.get("matchScore"),
+        "matchStrengths": application.get("matchStrengths"),
+        "matchGaps": application.get("matchGaps"),
+        "matchScoreState": application.get("matchScoreState"),
         "statusHistory": application.get("statusHistory", []),
         "appliedAt": application.get("appliedAt"),
         # FR-5.15. The recruiter sees when the applicant last touched it.

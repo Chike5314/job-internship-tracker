@@ -19,6 +19,14 @@ export function updateProfile(params: {
   return http.post('/profile', { body: params })
 }
 
+export function updateConsents(params: {
+  discoverable?: boolean
+  representedByPartner?: boolean
+  aiScoring?: boolean
+}): Promise<{ profile: Profile }> {
+  return http.patch('/profile/consents', { body: params })
+}
+
 export function createProfileUploadUrl(params: {
   documentKind: 'cv' | 'transcript' | 'profilePicture'
   fileName: string
