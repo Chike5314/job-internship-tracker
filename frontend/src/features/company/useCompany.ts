@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  acceptTeamInvitation,
   bulkUpdateStatus,
+  changeCompanyMember,
   createJob,
   exportPipeline,
   getCompanyAnalytics,
@@ -9,8 +11,11 @@ import {
   getMyJob,
   listCompanyApplicants,
   listCompanyInterviews,
+  listCompanyMembers,
+  inviteCompanyMember,
   listJobApplications,
   listMyJobs,
+  removeCompanyMember,
   updateCompany,
   updateJob,
   type PostingDraft,
@@ -364,5 +369,49 @@ export function useExportPipeline() {
   const companyId = useCompanyId()
   return useMutation({
     mutationFn: (params: { jobId?: string } = {}) => exportPipeline(companyId ?? '', params),
+  })
+}
+
+export function useCompanyMembers() {
+  const companyId = useCompanyId()
+  return useQuery({
+    queryKey: ['company', 'members', companyId ?? ''],
+    queryFn: () => listCompanyMembers(companyId as string),
+    enabled: Boolean(companyId),
+  })
+}
+
+export function useInviteCompanyMember() {
+  const queryClient = useQueryClient()
+  const companyId = useCompanyId()
+  return useMutation({
+    mutationFn: (params: { email: string; role: 'OWNER' | 'RECRUITER' | 'VIEWER' }) =>
+      inviteCompanyMember(companyId ?? '', params),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['company', 'members', companyId] }),
+  })
+}
+
+export function useChangeCompanyMember() {
+  const queryClient = useQueryClient()
+  const companyId = useCompanyId()
+  return useMutation({
+    mutationFn: (params: { userId: string; role: 'OWNER' | 'RECRUITER' | 'VIEWER' }) =>
+      changeCompanyMember(companyId ?? '', params.userId, params.role),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['company', 'members', companyId] }),
+  })
+}
+
+export function useRemoveCompanyMember() {
+  const queryClient = useQueryClient()
+  const companyId = useCompanyId()
+  return useMutation({
+    mutationFn: (userId: string) => removeCompanyMember(companyId ?? '', userId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['company', 'members', companyId] }),
+  })
+}
+
+export function useAcceptTeamInvitation(token: string) {
+  return useMutation({
+    mutationFn: () => acceptTeamInvitation(token),
   })
 }

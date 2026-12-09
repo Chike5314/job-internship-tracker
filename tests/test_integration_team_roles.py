@@ -351,3 +351,27 @@ def test_lazy_migration_makes_original_login_owner(aws):
     membership = team.get_membership("legacy_owner", "legacy_owner")
     assert membership["role"] == "OWNER"
     assert payload["company"]["membershipRole"] == "OWNER"
+
+
+def test_last_owner_cannot_be_removed(team_world):
+    with pytest.raises(Exception) as caught:
+        team.remove_member(team_world["companyId"], "owner_1")
+    assert "at least one Owner" in str(caught.value)
+
+
+def test_last_owner_cannot_be_demoted(team_world):
+    with pytest.raises(Exception) as caught:
+        team.change_member_role(team_world["companyId"], "owner_1", team.RECRUITER)
+    assert "at least one Owner" in str(caught.value)
+
+
+def test_one_owner_can_be_removed_when_another_owner_exists(team_world):
+    team.ensure_member(
+        team_world["companyId"],
+        "owner_2",
+        role=team.OWNER,
+        invited_email="owner_2@example.com",
+        invited_by="owner_1",
+    )
+    removed = team.remove_member(team_world["companyId"], "owner_1")
+    assert removed["status"] == "REMOVED"

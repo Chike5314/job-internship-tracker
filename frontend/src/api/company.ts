@@ -12,6 +12,45 @@ import type {
   UploadUrlResponse,
 } from './types'
 import type { ApplicationStatus, ExperienceLevel, OpportunityType, WorkModality } from './enums'
+import type { CompanyMember, CompanyTeamRole, TeamInvitation } from './types'
+
+export function listCompanyMembers(
+  companyId: string,
+): Promise<{ companyId: string; role: CompanyTeamRole; members: CompanyMember[] }> {
+  return http.get(`/companies/${companyId}/members`)
+}
+
+export function inviteCompanyMember(
+  companyId: string,
+  params: { email: string; role: CompanyTeamRole },
+): Promise<{ invitation: TeamInvitation }> {
+  return http.post(`/companies/${companyId}/members`, { body: params })
+}
+
+export function changeCompanyMember(
+  companyId: string,
+  userId: string,
+  role: CompanyTeamRole,
+): Promise<{ member: CompanyMember }> {
+  return http.patch(`/companies/${companyId}/members/${userId}`, { body: { role } })
+}
+
+export function removeCompanyMember(
+  companyId: string,
+  userId: string,
+): Promise<{ member: CompanyMember }> {
+  return http.delete(`/companies/${companyId}/members/${userId}`)
+}
+
+export function acceptTeamInvitation(
+  token: string,
+): Promise<{ companyId: string; member: CompanyMember }> {
+  return http.post(`/team-invitations/${encodeURIComponent(token)}/accept`)
+}
+
+export function listMyCompanies(): Promise<{ companies: CompanyFull[] }> {
+  return http.get('/me/companies')
+}
 
 /**
  * The company's own record, in full.

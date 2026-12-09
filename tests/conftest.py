@@ -26,6 +26,7 @@ os.environ["USERS_TABLE"] = "test-users"
 os.environ["COMPANIES_TABLE"] = "test-companies"
 os.environ["ORGANISATIONS_TABLE"] = "test-organisations"
 os.environ["MEMBERS_TABLE"] = "test-members"
+os.environ["TEAM_INVITATIONS_TABLE"] = "test-team-invitations"
 os.environ["JOBS_TABLE"] = "test-jobs"
 os.environ["APPLICATIONS_TABLE"] = "test-applications"
 os.environ["NOTIFICATIONS_TABLE"] = "test-notifications"
@@ -132,6 +133,23 @@ def _create_tables(ddb):
                     {"AttributeName": "userId", "KeyType": "HASH"},
                     {"AttributeName": "companyId", "KeyType": "RANGE"},
                 ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-team-invitations",
+        KeySchema=[{"AttributeName": "invitationId", "KeyType": "HASH"}],
+        AttributeDefinitions=[
+            {"AttributeName": "invitationId", "AttributeType": "S"},
+            {"AttributeName": "tokenHash", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "TokenHashIndex",
+                "KeySchema": [{"AttributeName": "tokenHash", "KeyType": "HASH"}],
                 "Projection": {"ProjectionType": "ALL"},
             }
         ],

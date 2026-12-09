@@ -250,6 +250,28 @@ export interface CompanyFull extends CompanySnippet {
   moderationHistory?: ModerationEntry[]
 }
 
+export type CompanyTeamRole = 'OWNER' | 'RECRUITER' | 'VIEWER'
+
+export interface CompanyMember {
+  companyId: string
+  userId: string
+  role: CompanyTeamRole
+  status: 'INVITED' | 'ACTIVE' | 'REMOVED'
+  invitedEmail: string
+  invitedBy: string
+  joinedAt?: string
+  expiresAt?: number
+}
+
+export interface TeamInvitation {
+  invitationId: string
+  companyId: string
+  email: string
+  role: CompanyTeamRole
+  status: 'INVITED' | 'ACCEPTED' | 'REMOVED' | 'EXPIRED'
+  expiresAt: number
+}
+
 /** One decision, as set_verification_status and admin_create_company append it
  *  (FR-9.8). `from` is NONE on the entry written when an admin creates the
  *  account, since there was no standing before it. */

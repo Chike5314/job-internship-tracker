@@ -514,6 +514,147 @@ def list_companies(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     )
 
 
+@router.route("GET", "/companies/{id}/members")
+def list_company_members(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+    caller = get_caller(event)
+    caller.require("Companies", "Admins")
+    company_id = path_param(event, "id")
+    membership = assert_can_read_company(caller, company_id)
+    members = dynamo.query_all(
+        dynamo.members(),
+        key_condition=Key("companyId").eq(company_id),
+        limit=200,
+    )
+    return ok(
+        {
+            "companyId": company_id,
+            "role": membership["role"],
+            "members": dynamo.from_dynamo(members),
+        }
+    )
+
+
+@router.route("POST", "/companies/{id}/members")
+def invite_company_member(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+    caller = get_caller(event)
+    caller.require("Companies")
+    company_id = path_param(event, "id")
+    membership = team.require_team_write(caller, company_id)
+    if membership.get("role") != team.OWNER:
+        raise ForbiddenError("Only an Owner can invite company members.")
+
+    body = parse_body(event)
+    errors = Errors()
+    invited_email = require_email(errors, body, "email")
+    role = require_enum(errors, body, "role", team.ROLES)
+    errors.raise_if_any()
+
+    company = get_company(company_id)
+    created_invite = team.create_invitation(
+        company_id,
+        invited_email,
+        role,
+        caller.user_id,
+    )
+    raw_token = created_invite["rawToken"]
+    base_url = config.TEAM_INVITATION_BASE_URL.rstrip("/")
+    accept_path = f"/team-invitations/{raw_token}/accept"
+    accept_url = f"{base_url}{accept_path}" if base_url else accept_path
+
+    email.send_team_invitation(
+        invited_email,
+        company_name=company.get("companyName", "your company"),
+        inviter_name=caller.name or caller.email,
+        role=role,
+        accept_url=accept_url,
+    )
+
+    invitation = created_invite["invitation"]
+    return created(
+        {
+            "invitation": {
+                "invitationId": invitation["invitationId"],
+                "companyId": invitation["companyId"],
+                "email": invitation["invitedEmail"],
+                "role": invitation["role"],
+                "status": invitation["status"],
+                "expiresAt": invitation["expiresAt"],
+            }
+        }
+    )
+
+
+@router.route("POST", "/team-invitations/{token}/accept")
+def accept_team_invitation(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+    caller = get_caller(event)
+    token = path_param(event, "token")
+    result = team.accept_invitation(token, caller)
+    try:
+        cognito.admin_add_company_group(
+            username=caller.email,
+        )
+    except cognito.CognitoUnavailableError as exc:
+        raise ConflictError(str(exc))
+    return ok(
+        {
+            "companyId": result["companyId"],
+            "member": result["member"],
+        }
+    )
+
+
+@router.route("GET", "/me/companies")
+def list_my_companies(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+    caller = get_caller(event)
+    memberships = dynamo.query_all(
+        dynamo.members(),
+        key_condition=Key("userId").eq(caller.user_id),
+        index_name="UserMembershipIndex",
+        limit=20,
+    )
+    active = [item for item in memberships if item.get("status") == team.ACTIVE]
+    companies = []
+    for membership in active:
+        company = get_company(str(membership["companyId"]))
+        public = _public_view(company, full=True)
+        public["membershipRole"] = membership["role"]
+        companies.append(public)
+    return ok({"companies": companies})
+
+
+@router.route("PATCH", "/companies/{id}/members/{userId}")
+def change_company_member(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+    caller = get_caller(event)
+    caller.require("Companies")
+    company_id = path_param(event, "id")
+    target_user_id = path_param(event, "userId")
+    membership = team.require_team_write(caller, company_id)
+    if membership.get("role") != team.OWNER:
+        raise ForbiddenError("Only an Owner can change company members.")
+
+    body = parse_body(event)
+    errors = Errors()
+    role = require_enum(errors, body, "role", team.ROLES)
+    errors.raise_if_any()
+
+    member = team.change_member_role(company_id, target_user_id, role)
+    return ok({"member": dynamo.from_dynamo(member)})
+
+
+@router.route("DELETE", "/companies/{id}/members/{userId}")
+def remove_company_member(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+    caller = get_caller(event)
+    caller.require("Companies")
+    company_id = path_param(event, "id")
+    target_user_id = path_param(event, "userId")
+    membership = team.require_team_write(caller, company_id)
+    if membership.get("role") != team.OWNER:
+        raise ForbiddenError("Only an Owner can remove company members.")
+
+    member = team.remove_member(company_id, target_user_id)
+    return ok({"member": dynamo.from_dynamo(member)})
+
+
 def _apply(
     company_id: str,
     changes: Dict[str, Any],

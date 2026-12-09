@@ -45,6 +45,10 @@ def members():
     return table(config.MEMBERS_TABLE)
 
 
+def team_invitations():
+    return table(config.TEAM_INVITATIONS_TABLE)
+
+
 def jobs():
     return table(config.JOBS_TABLE)
 

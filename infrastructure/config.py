@@ -29,6 +29,8 @@ class Config:
     # Origins allowed to call the REST API from a browser.
     allowed_origins: List[str] = field(default_factory=lambda: ["*"])
 
+    team_invitation_base_url: str = ""
+
     # Cognito hosted UI domain prefix. Must be globally unique within a region.
     user_pool_domain_prefix: Optional[str] = None
 
@@ -62,6 +64,10 @@ class Config:
         origins = ctx("allowedOrigins", ["*"])
         if isinstance(origins, str):
             origins = [o.strip() for o in origins.split(",") if o.strip()]
+        invitation_base_url = ctx(
+            "teamInvitationBaseUrl",
+            next((origin for origin in origins if origin != "*"), ""),
+        )
 
         return cls(
             stage=stage,
@@ -70,6 +76,7 @@ class Config:
             google_client_id=ctx("googleClientId", ""),
             google_client_secret_arn=ctx("googleClientSecretArn", ""),
             allowed_origins=origins,
+            team_invitation_base_url=str(invitation_base_url).rstrip("/"),
             user_pool_domain_prefix=ctx("userPoolDomainPrefix", f"jiat-{stage}"),
             submission_consumer_enabled=str(
                 ctx("submissionConsumer", "on")

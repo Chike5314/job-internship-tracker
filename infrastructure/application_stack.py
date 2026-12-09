@@ -81,6 +81,7 @@ class ApplicationStack(cdk.Stack):
             "USERS_TABLE": persistence.users_table.table_name,
             "ORGANISATIONS_TABLE": persistence.organisations_table.table_name,
             "MEMBERS_TABLE": persistence.members_table.table_name,
+            "TEAM_INVITATIONS_TABLE": persistence.invitations_table.table_name,
             "JOBS_TABLE": persistence.jobs_table.table_name,
             "APPLICATIONS_TABLE": persistence.applications_table.table_name,
             "NOTIFICATIONS_TABLE": persistence.notifications_table.table_name,
@@ -91,6 +92,7 @@ class ApplicationStack(cdk.Stack):
             "USER_POOL_ID": persistence.user_pool.user_pool_id,
             "PARSING_SECRET_ARN": persistence.parsing_secret.secret_arn,
             "ALLOWED_ORIGINS": ",".join(config.allowed_origins),
+            "TEAM_INVITATION_BASE_URL": config.team_invitation_base_url,
             "POWERTOOLS_LOG_LEVEL": "INFO" if config.is_production else "DEBUG",
         }
 
@@ -158,6 +160,7 @@ class ApplicationStack(cdk.Stack):
         users = persistence.users_table
         organisations = persistence.organisations_table
         members = persistence.members_table
+        invitations = persistence.invitations_table
         jobs = persistence.jobs_table
         applications = persistence.applications_table
         notifications = persistence.notifications_table
@@ -171,6 +174,7 @@ class ApplicationStack(cdk.Stack):
 
         organisations.grant_read_write_data(self.company_fn)
         members.grant_read_write_data(self.company_fn)
+        invitations.grant_read_write_data(self.company_fn)
         jobs.grant_read_write_data(self.company_fn)
         users.grant_read_data(self.company_fn)
         notifications.grant_read_write_data(self.company_fn)
@@ -351,6 +355,12 @@ class ApplicationStack(cdk.Stack):
         # whole reason these exist separately.
         route("/companies/mine", "GET", self.company_fn)
         route("/companies/logo-upload-url", "POST", self.company_fn)
+        route("/companies/{id}/members", "GET", self.company_fn)
+        route("/companies/{id}/members", "POST", self.company_fn)
+        route("/companies/{id}/members/{userId}", "PATCH", self.company_fn)
+        route("/companies/{id}/members/{userId}", "DELETE", self.company_fn)
+        route("/team-invitations/{token}/accept", "POST", self.company_fn)
+        route("/me/companies", "GET", self.company_fn)
         route("/companies/{id}", "GET", self.company_fn, public=True)
         route("/companies/{id}", "PATCH", self.company_fn)
         route("/companies/{id}/status", "PATCH", self.company_fn)

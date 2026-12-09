@@ -121,6 +121,28 @@ class PersistenceStack(cdk.Stack):
                 name="companyId", type=dynamodb.AttributeType.STRING
             ),
         )
+        # FR-15.3. Pending team invitations hold a hashed token only. The raw
+        # token exists in the email link and is never written to DynamoDB.
+        self.invitations_table = dynamodb.Table(
+            self,
+            "TeamInvitationsTable",
+            table_name=f"{config.prefix}-team-invitations",
+            partition_key=dynamodb.Attribute(
+                name="invitationId", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=True
+            ),
+            time_to_live_attribute="expiresAt",
+            removal_policy=removal,
+        )
+        self.invitations_table.add_global_secondary_index(
+            index_name="TokenHashIndex",
+            partition_key=dynamodb.Attribute(
+                name="tokenHash", type=dynamodb.AttributeType.STRING
+            ),
+        )
 
         self.jobs_table = dynamodb.Table(
             self,
