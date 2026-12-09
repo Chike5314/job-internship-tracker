@@ -1,8 +1,10 @@
 """Company verification evidence and its Owner/admin access boundary."""
 
+from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from botocore.exceptions import ClientError
 
 from conftest import add_verification_documents, call
 from common import config, dynamo, storage, team, verification
@@ -484,6 +486,57 @@ def test_admin_records_item_decisions_with_audit_metadata(
     assert {item["reviewDecision"] for item in listed["documents"]} == {item_decision}
     assert all(item["reviewedBy"] == "admin_1" for item in listed["documents"])
     assert "s3Key" not in listed["documents"][0]
+
+
+def test_scheduled_retention_deletes_files_and_keeps_review_records(
+    verification_company,
+):
+    document_ids = add_verification_documents(
+        company_handler(), verification_company, "owner_1"
+    )
+    decisions = [
+        {"documentId": document_id, "decision": "APPROVED"}
+        for document_id in document_ids
+    ]
+    status, _ = call(
+        company_handler(),
+        "PATCH",
+        "/companies/{id}/status",
+        user="admin_1",
+        groups=("Admins",),
+        path={"id": verification_company},
+        body={"verificationStatus": "VERIFIED", "documentDecisions": decisions},
+    )
+    assert status == 200
+
+    table = dynamo.verification_documents()
+    for document_id in document_ids:
+        item = verification.get_document(verification_company, document_id)
+        assert item["deleteAfter"] >= int(
+            datetime.now(timezone.utc).timestamp()
+        ) + 89 * 24 * 60 * 60
+        table.update_item(
+            Key={"companyId": verification_company, "documentId": document_id},
+            UpdateExpression="SET deleteAfter = :due",
+            ExpressionAttributeValues={":due": 0},
+        )
+
+    from handlers.processor_service.handler import lambda_handler as processor_handler
+
+    result = processor_handler({"task": "EXPIRE_VERIFICATION_DOCUMENTS"}, None)
+
+    assert result == {"checked": 3, "deleted": 3}
+    for document_id in document_ids:
+        item = verification.get_document(verification_company, document_id)
+        assert item["retentionStatus"] == verification.DELETED
+        assert item["reviewDecision"] == "APPROVED"
+        assert item["reviewedBy"] == "admin_1"
+        assert item["reviewedAt"]
+        with pytest.raises(ClientError) as error:
+            storage._client().get_object(
+                Bucket="test-documents", Key=item["s3Key"]
+            )
+        assert error.value.response["Error"]["Code"] == "NoSuchKey"
 
 
 @pytest.mark.parametrize(
