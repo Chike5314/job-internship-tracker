@@ -149,3 +149,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      # Every browser test, on desktop and phone width.
+      - name: Playwright browser tests
+        run: npm run e2e
+      - name: Keep the browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-regression-${{ strategy.job-index }}
+          path: frontend/playwright-report/
+          retention-days: 14

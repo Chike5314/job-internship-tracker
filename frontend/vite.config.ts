@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -25,5 +26,10 @@ export default defineConfig({
   build: {
     sourcemap: true,
     target: 'es2022',
+  },
+  test: {
+    // Unit tests live beside the code. The browser tests in e2e/ run under
+    // Playwright, not Vitest.
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })
