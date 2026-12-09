@@ -108,9 +108,26 @@ They live in `frontend/e2e/`, configured by `frontend/playwright.config.ts`.
 - `frontend/e2e/smoke.spec.ts`: the `@smoke` tests, one per main public page.
 - `frontend/e2e/navigation.spec.ts`: search, a missing posting, the route guards
   that send a signed out visitor to sign in, and the not found page.
-- `frontend/e2e/fixtures.ts`: the test data. Every call to the API is answered
-  from here, so the tests need no AWS account and never touch real data. A route
-  the fixtures do not know answers 404.
+- `frontend/e2e/applicant.spec.ts`, `company.spec.ts`, `admin.spec.ts`: the
+  signed in journeys. Applying with a saved CV, my applications, the profile and
+  notifications; the company overview, postings, pipeline, application review,
+  interviews and applicants; the admin overview and companies list. Each file
+  also has one `@smoke` test, and the applicant and company files check that a
+  signed in user cannot open another role's app.
+- `frontend/e2e/fixtures.ts`: answers every call to the API, so the tests need no
+  AWS account and never touch real data. A GET it does not know, and every write
+  except sending an application, answers 404, so a page that starts calling a
+  new route fails its test.
+- `frontend/e2e/data.ts`: the world the tests run in. One verified company with
+  three postings and a draft, one applicant with two applications, one company
+  waiting for verification. Shapes follow `src/api/types.ts`.
+- `frontend/e2e/auth.ts`: the fake sign in. It puts unsigned tokens for the
+  chosen role where Amplify keeps its session, so the app starts signed in and
+  Cognito is never called.
+
+To write a signed in test, put `test.use({ role: 'company' })` (or `'applicant'`,
+`'admin'`) at the top of the file. Anything the page should show goes in
+`data.ts`; a new route the page calls goes in the table in `fixtures.ts`.
 
 The app is built with a fake API host and served by `vite preview` on port 3000.
 Run them locally from `frontend/`:
@@ -123,9 +140,7 @@ npx playwright show-report         # after a failure, with screenshots and trace
 ```
 
 A new page or journey gets a browser test in `frontend/e2e/`. Tag it `@smoke` in
-its title only when it is a main path that must work on every change. Signed in
-journeys need the sign in step mocked first, which is the next piece of work
-here.
+its title only when it is a main path that must work on every change.
 
 The nightly run tests `testing` and `main` side by side, so a dependency release
 that breaks something is caught before anyone merges. A manual run can test any
