@@ -14,6 +14,8 @@ interface CompanyDetails {
   companyName: string
   contactEmail: string
   companyWebsiteUrl: string
+  rccmNumber: string
+  niu: string
   officeAddress?: string
   googleMapsUrl?: string
 }

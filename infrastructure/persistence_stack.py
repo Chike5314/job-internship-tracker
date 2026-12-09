@@ -94,6 +94,23 @@ class PersistenceStack(cdk.Stack):
             ),
         )
 
+        self.verification_documents_table = dynamodb.Table(
+            self,
+            "VerificationDocumentsTable",
+            table_name=f"{config.prefix}-verification-documents",
+            partition_key=dynamodb.Attribute(
+                name="companyId", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="documentId", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=True
+            ),
+            removal_policy=removal,
+        )
+
         # FR-15.1 and FR-15.2. A company is an organisation and each login
         # holds an independent membership in this table.
         self.members_table = dynamodb.Table(

@@ -27,6 +27,7 @@ os.environ["COMPANIES_TABLE"] = "test-companies"
 os.environ["ORGANISATIONS_TABLE"] = "test-organisations"
 os.environ["MEMBERS_TABLE"] = "test-members"
 os.environ["TEAM_INVITATIONS_TABLE"] = "test-team-invitations"
+os.environ["VERIFICATION_DOCUMENTS_TABLE"] = "test-verification-documents"
 os.environ["JOBS_TABLE"] = "test-jobs"
 os.environ["APPLICATIONS_TABLE"] = "test-applications"
 os.environ["NOTIFICATIONS_TABLE"] = "test-notifications"
@@ -152,6 +153,19 @@ def _create_tables(ddb):
                 "KeySchema": [{"AttributeName": "tokenHash", "KeyType": "HASH"}],
                 "Projection": {"ProjectionType": "ALL"},
             }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-verification-documents",
+        KeySchema=[
+            {"AttributeName": "companyId", "KeyType": "HASH"},
+            {"AttributeName": "documentId", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "companyId", "AttributeType": "S"},
+            {"AttributeName": "documentId", "AttributeType": "S"},
         ],
         **on_demand,
     )
@@ -351,3 +365,54 @@ def call(handler, *args, **kwargs):
 
     response = handler(event(*args, **kwargs), None)
     return response["statusCode"], json.loads(response["body"])
+
+
+def add_verification_documents(handler, company_id, owner_id):
+    """Create the three uploaded document categories required for approval."""
+    from common import dynamo, storage
+
+    documents = []
+    for document_type, file_name in (
+        ("RCCM_CERTIFICATE", "rccm.pdf"),
+        ("NIU_ATTESTATION", "niu.pdf"),
+        ("ADDRESS_LEASE", "lease.pdf"),
+    ):
+        status, upload = call(
+            handler,
+            "POST",
+            "/companies/{id}/verification-documents",
+            user=owner_id,
+            groups=("Companies",),
+            path={"id": company_id},
+            body={
+                "documentType": document_type,
+                "fileName": file_name,
+                "contentType": "application/pdf",
+                "fileSize": 3,
+            },
+        )
+        assert status == 201
+        item = dynamo.verification_documents().get_item(
+            Key={"companyId": company_id, "documentId": upload["documentId"]}
+        )["Item"]
+        storage.put_object(item["s3Key"], b"pdf", "application/pdf")
+        status, _ = call(
+            handler,
+            "POST",
+            "/companies/{id}/verification-documents/{documentId}/complete",
+            user=owner_id,
+            groups=("Companies",),
+            path={"id": company_id, "documentId": upload["documentId"]},
+        )
+        assert status == 200
+        documents.append(upload["documentId"])
+    return documents
+
+
+def pytest_collection_modifyitems(items):
+    """Marks everything in a test_integration_ file, so the two layers can be
+    run separately: `-m "not integration"` is the fast pass that needs no moto.
+    """
+    for item in items:
+        if "test_integration_" in item.nodeid:
+            item.add_marker(pytest.mark.integration)

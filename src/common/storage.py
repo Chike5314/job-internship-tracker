@@ -15,6 +15,7 @@ from botocore.config import Config as BotoConfig
 
 from common import config
 from common.errors import ForbiddenError
+from common.validation import VERIFICATION_DOCUMENT_TYPES
 
 # Key prefixes, one per kind of document. Separation by prefix rather than by
 # bucket keeps the permission model small enough to reason about.
@@ -51,10 +52,36 @@ def build_key(owner_id: str, document_kind: str, file_name: str) -> str:
     return f"{prefix}/{owner_id}/{uuid.uuid4().hex}-{safe_file_name(file_name)}"
 
 
-def presigned_upload(key: str, content_type: Optional[str] = None) -> Dict[str, Any]:
+def build_verification_key(
+    company_id: str, document_type: str, file_name: str
+) -> str:
+    if (
+        not isinstance(company_id, str)
+        or not company_id
+        or not company_id.strip()
+        or company_id.strip() != company_id
+        or company_id in {".", ".."}
+        or "/" in company_id
+        or "\\" in company_id
+        or document_type not in VERIFICATION_DOCUMENT_TYPES
+    ):
+        raise ForbiddenError("That verification document path is not valid.")
+    return (
+        f"company-verification/{company_id}/{document_type}/"
+        f"{uuid.uuid4().hex}-{safe_file_name(file_name)}"
+    )
+
+
+def presigned_upload(
+    key: str,
+    content_type: Optional[str] = None,
+    content_length: Optional[int] = None,
+) -> Dict[str, Any]:
     params: Dict[str, Any] = {"Bucket": config.DOCUMENTS_BUCKET, "Key": key}
     if content_type:
         params["ContentType"] = content_type
+    if content_length is not None:
+        params["ContentLength"] = content_length
     url = _client().generate_presigned_url(
         "put_object",
         Params=params,
@@ -98,6 +125,10 @@ def put_object(key: str, body: bytes, content_type: str = "application/octet-str
         ServerSideEncryption="AES256",
     )
     return key
+
+
+def head_object(key: str) -> Dict[str, Any]:
+    return _client().head_object(Bucket=config.DOCUMENTS_BUCKET, Key=key)
 
 
 def get_object_bytes(key: str, max_bytes: int = 8_000_000) -> bytes:

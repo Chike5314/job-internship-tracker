@@ -67,6 +67,8 @@ export function registerCompany(params: {
   companyName: string
   contactEmail: string
   companyWebsiteUrl: string
+  rccmNumber: string
+  niu: string
   officeAddress?: string
   googleMapsUrl?: string
 }): Promise<{ company: CompanyFull }> {
@@ -97,6 +99,71 @@ export function createLogoUploadUrl(params: {
   fileSize: number
 }): Promise<UploadUrlResponse> {
   return http.post('/companies/logo-upload-url', { body: params })
+}
+
+export type VerificationDocumentType =
+  | 'RCCM_CERTIFICATE'
+  | 'NIU_ATTESTATION'
+  | 'NIU_TAXPAYER_CARD'
+  | 'ADDRESS_LOCATION_PLAN'
+  | 'ADDRESS_LEASE'
+  | 'ADDRESS_ENEO_BILL'
+  | 'ADDRESS_CAMWATER_BILL'
+
+export interface VerificationDocument {
+  documentId: string
+  documentType: VerificationDocumentType
+  fileName: string
+  contentType: string
+  fileSize: number
+  documentStatus: 'UPLOADED'
+  uploadedAt?: string
+  reviewDecision?: 'APPROVED' | 'REJECTED'
+  reviewNote?: string
+  reviewedBy?: string
+  reviewedAt?: string
+  preScreenStatus?: 'NOT_RUN'
+  preScreenFindings?: string[]
+}
+
+export interface VerificationDocumentDecision {
+  documentId: string
+  decision: 'APPROVED' | 'REJECTED'
+  note?: string
+}
+
+export function listVerificationDocuments(
+  companyId: string,
+): Promise<{ companyId: string; documents: VerificationDocument[] }> {
+  return http.get(`/companies/${companyId}/verification-documents`)
+}
+
+export function createVerificationDocumentUpload(
+  companyId: string,
+  params: {
+    documentType: VerificationDocumentType
+    fileName: string
+    contentType: string
+    fileSize: number
+  },
+): Promise<{ documentId: string; uploadUrl: string; expiresInSeconds: number }> {
+  return http.post(`/companies/${companyId}/verification-documents`, { body: params })
+}
+
+export function completeVerificationDocumentUpload(
+  companyId: string,
+  documentId: string,
+): Promise<{ document: VerificationDocument }> {
+  return http.post(`/companies/${companyId}/verification-documents/${documentId}/complete`)
+}
+
+export function getVerificationDocumentDownloadUrl(
+  companyId: string,
+  documentId: string,
+): Promise<{ downloadUrl: string; expiresInSeconds: number }> {
+  return http.get(
+    `/companies/${companyId}/verification-documents/${documentId}/download-url`,
+  )
 }
 
 /** The company's own postings, drafts included. */

@@ -5,7 +5,7 @@ writes and the ownership checks are all genuinely exercised.
 """
 import pytest
 
-from conftest import call
+from conftest import add_verification_documents, call
 from common import team
 
 APPLICANT = ("Applicants",)
@@ -36,12 +36,31 @@ def register(company_id="co_1", name="Acme Engineering"):
             "companyName": name,
             "contactEmail": f"{company_id}@example.com",
             "companyWebsiteUrl": "https://acme.example.com",
+            "rccmNumber": "RC/DLA/2026/B/1234",
+            "niu": "M012345678901A",
             "officeAddress": "12 Rue Principale, Douala",
         },
     )
 
 
 def verify(company_id="co_1", status="VERIFIED"):
+    document_ids = (
+        add_verification_documents(company_handler(), company_id, company_id)
+        if status in ("VERIFIED", "REJECTED")
+        else []
+    )
+    body = {
+        "verificationStatus": status,
+        "note": "Checked the website.",
+    }
+    if status in ("VERIFIED", "REJECTED"):
+        body["documentDecisions"] = [
+            {
+                "documentId": document_id,
+                "decision": "APPROVED" if status == "VERIFIED" else "REJECTED",
+            }
+            for document_id in document_ids
+        ]
     return call(
         company_handler(),
         "PATCH",
@@ -49,7 +68,7 @@ def verify(company_id="co_1", status="VERIFIED"):
         user="admin_1",
         groups=ADMIN,
         path={"id": company_id},
-        body={"verificationStatus": status, "note": "Checked the website."},
+        body=body,
     )
 
 
@@ -101,6 +120,8 @@ def test_website_must_be_https(aws):
             "companyName": "Acme",
             "contactEmail": "co@example.com",
             "companyWebsiteUrl": "http://acme.example.com",
+            "rccmNumber": "RC/DLA/2026/B/1234",
+            "niu": "M012345678901A",
         },
     )
     assert status == 400
