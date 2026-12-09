@@ -192,12 +192,21 @@ export interface Profile {
   transcriptUrl?: string
 }
 
+export interface Suggestion {
+  field: 'skills' | 'phone' | 'fullName'
+  item?: string
+  suggestedValue: string
+  accepted: boolean
+}
+
 export interface CvEntry {
   cvId: string
   label: string
   s3Key: string
   uploadedAt: string
   downloadUrl: string
+  parsedSuggestions?: Record<string, unknown>
+  suggestionsAccepted?: Record<string, string[]>
 }
 
 export interface UploadUrlResponse {

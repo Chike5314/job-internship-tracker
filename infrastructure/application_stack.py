@@ -387,6 +387,9 @@ class ApplicationStack(cdk.Stack):
         route("/companies/mine", "GET", self.company_fn)
         route("/companies/logo-upload-url", "POST", self.company_fn)
         route("/companies/{id}/verification-documents", "GET", self.company_fn)
+        # CV parsing suggestions (FR-2.9, FR-17.4)
+        route("/profile/cvs/{cvId}/suggestions", "GET", self.auth_fn)
+        route("/profile/suggestions/accept", "POST", self.auth_fn)
 
         route("/companies/{id}/verification-documents", "POST", self.company_fn)
         route("/companies/{id}/verification-documents/{documentId}/complete", "POST", self.company_fn)

@@ -1,19 +1,24 @@
+import { useState } from 'react'
 import { PageHeader } from '@/ui/PageHeader'
 import { Skeleton } from '@/ui/Skeleton'
 import { EmptyState } from '@/ui/EmptyState'
 import { ButtonLink } from '@/ui/ButtonLink'
 import { formatDate } from '@/lib/formatDate'
 import { CvUploadCard } from './CvUploadCard'
+import { SuggestionsReview } from './SuggestionsReview'
 import { useCvs } from './useProfile'
 
 export function CvLibraryPage() {
   const { data, isLoading } = useCvs()
+  const [reviewing, setReviewing] = useState<string | null>(null)
 
   return (
     <div>
       <PageHeader title="CVs" />
       <div style={{ display: 'grid', gap: 'var(--space-5)' }}>
         <CvUploadCard />
+
+        {reviewing && <SuggestionsReview cvId={reviewing} onClose={() => setReviewing(null)} />}
 
         {isLoading && <Skeleton height={200} radius="var(--radius-xl)" />}
 
@@ -48,6 +53,15 @@ export function CvLibraryPage() {
                   <ButtonLink variant="quiet" to="/postings">
                     Use in an application
                   </ButtonLink>
+                  {cv.parsedSuggestions && (
+                    <button
+                      type="button"
+                      style={{ marginLeft: 'var(--space-2)' }}
+                      onClick={() => setReviewing(cv.cvId)}
+                    >
+                      Review suggestions
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
