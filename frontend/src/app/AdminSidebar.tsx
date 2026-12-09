@@ -17,6 +17,7 @@ export function AdminSidebar() {
   const destinations: RailDestination[] = [
     { to: '/admin', label: 'Overview', icon: 'dashboard', end: true },
     { to: '/admin/companies', label: 'Companies', icon: 'company', count: awaiting, urgent: true },
+    { to: '/admin/partners', label: 'Talent partners', icon: 'person' },
     { to: '/admin/postings', label: 'Postings', icon: 'posting' },
   ]
 

@@ -1,0 +1,6 @@
+'with open(\"src/handlers/auth_service/handler.py\", \"r\") as f:'
+'    content = f.read()'
+'    end_marker = \"return ok({\\\\\"profile\\\\\": _presentable(profile), \\\"accepted\\\": changes})\"'
+'    pos = content.find(end_marker)'
+'    if pos != -1:'
+'        new_handlers = \"\"\"' >> add_consent_handlers.py && echo '\"\"\"'

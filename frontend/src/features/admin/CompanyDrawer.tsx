@@ -2,6 +2,12 @@ import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { ApiError } from '@/api/errors'
 import { VERIFICATION_STATUS_LABEL, type VerificationStatus } from '@/api/enums'
 import type { CompanyFull, JobSummary, ModerationEntry } from '@/api/types'
+import {
+  getVerificationDocumentDownloadUrl,
+  type VerificationDocument,
+  type VerificationDocumentDecision,
+  type VerificationDocumentType,
+} from '@/api/company'
 import { useAuth } from '@/auth/AuthProvider'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
@@ -10,10 +16,27 @@ import { Textarea } from '@/ui/Textarea'
 import { formatClock, formatDateShort, formatDayMonthYear } from '@/lib/formatDate'
 import { host, waitingFor } from './adminFormat'
 import { CompanyMark, VerificationTag } from './VerificationTag'
-import { useClosePosting, useCompanyPostings, useSetCompanyStatus } from './useAdmin'
+import {
+  useAdminVerificationDocuments,
+  useClosePosting,
+  useCompanyPostings,
+  useSetCompanyStatus,
+} from './useAdmin'
 import styles from './CompanyDrawer.module.css'
 
 type Decision = 'VERIFIED' | 'REJECTED' | 'SUSPENDED'
+type ItemDecision = VerificationDocumentDecision['decision']
+type ItemDecisionDraft = { decision?: ItemDecision; note: string }
+
+const DOCUMENT_LABEL: Record<VerificationDocumentType, string> = {
+  RCCM_CERTIFICATE: 'RCCM certificate',
+  NIU_ATTESTATION: 'NIU attestation',
+  NIU_TAXPAYER_CARD: 'NIU taxpayer card',
+  ADDRESS_LOCATION_PLAN: 'Address location plan',
+  ADDRESS_LEASE: 'Address lease',
+  ADDRESS_ENEO_BILL: 'ENEO bill',
+  ADDRESS_CAMWATER_BILL: 'CAMWATER bill',
+}
 
 /** What an admin can do from each standing, as ADMIN_TRANSITIONS allows it. */
 const ACTIONS: Record<VerificationStatus, { to: Decision; label: string; tone: 'primary' | 'secondary' | 'reject' }[]> = {
@@ -41,7 +64,7 @@ function confirmFor(from: VerificationStatus, to: Decision, name: string, live: 
   if (to === 'REJECTED') {
     return {
       title: `Reject ${name}`,
-      body: 'It cannot publish anything. You can still verify it later if it puts things right.',
+      body: 'Record an outcome for each submitted document and explain what the company needs to correct.',
       noteRequired: true,
       placeholder: 'What the company needs to change',
       action: 'Reject company',
@@ -76,7 +99,10 @@ function confirmFor(from: VerificationStatus, to: Decision, name: string, live: 
   }
   return {
     title: from === 'REJECTED' ? `Verify ${name}` : `Approve ${name}`,
-    body: 'It can publish postings straight away.',
+    body:
+      from === 'REJECTED'
+        ? 'Review every submitted document again. Approve all required evidence to verify this company.'
+        : 'Review each submitted document. Once approved, the company can publish postings.',
     noteRequired: false,
     placeholder: 'Anything the company should know',
     action: from === 'REJECTED' ? 'Verify company' : 'Approve company',
@@ -186,13 +212,18 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 function DrawerContent({ titleId, company: initial, onClose }: { titleId: string; company: CompanyFull; onClose: () => void }) {
   const decide = useSetCompanyStatus()
   const postings = useCompanyPostings(initial.companyId)
+  const verification = useAdminVerificationDocuments(initial.companyId)
   // The record the last decision sent back, so the drawer shows the new
   // standing at once rather than waiting for the lists to be read again.
   const [latest, setLatest] = useState<CompanyFull | null>(null)
   const [choosing, setChoosing] = useState<Decision | null>(null)
+  const [itemDecisions, setItemDecisions] = useState<Record<string, ItemDecisionDraft>>({})
   const [note, setNote] = useState('')
   const [flash, setFlash] = useState('')
   const [problem, setProblem] = useState('')
+  const [evidenceProblem, setEvidenceProblem] = useState('')
+  const [preview, setPreview] = useState<{ documentId: string; url: string } | null>(null)
+  const [loadingDocumentId, setLoadingDocumentId] = useState<string | null>(null)
   const [now] = useState(() => Date.now())
 
   const company = latest ?? initial
@@ -206,7 +237,27 @@ function DrawerContent({ titleId, company: initial, onClose }: { titleId: string
     setChoosing(next)
     setNote('')
     setProblem('')
+    setEvidenceProblem('')
+    setItemDecisions({})
     if (next) setFlash('')
+  }
+
+  const needsDocumentReview =
+    Boolean(choosing) &&
+    (status === 'PENDING_VERIFICATION' || status === 'REJECTED') &&
+    (choosing === 'VERIFIED' || choosing === 'REJECTED')
+
+  async function showDocument(documentId: string) {
+    setLoadingDocumentId(documentId)
+    setEvidenceProblem('')
+    try {
+      const { downloadUrl } = await getVerificationDocumentDownloadUrl(company.companyId, documentId)
+      setPreview({ documentId, url: downloadUrl })
+    } catch (error) {
+      setEvidenceProblem(failure(error, 'That verification document could not be opened.'))
+    } finally {
+      setLoadingDocumentId(null)
+    }
   }
 
   function submit() {
@@ -215,10 +266,45 @@ function DrawerContent({ titleId, company: initial, onClose }: { titleId: string
       setProblem('Say why. The company reads this, and the history keeps it.')
       return
     }
+    let documentDecisions: VerificationDocumentDecision[] | undefined
+    if (needsDocumentReview) {
+      if (verification.isPending || verification.isError) {
+        setProblem('The verification documents are not ready to review. Reload and try again.')
+        return
+      }
+      const documents = verification.data?.documents ?? []
+      const submittedDecisions: VerificationDocumentDecision[] = []
+      for (const document of documents) {
+        const draft = itemDecisions[document.documentId]
+        if (!draft?.decision) {
+          setProblem('Record a decision for every submitted document.')
+          return
+        }
+        submittedDecisions.push({
+          documentId: document.documentId,
+          decision: draft.decision,
+          note: draft.note.trim() || undefined,
+        })
+      }
+      documentDecisions = submittedDecisions
+      if (choosing === 'VERIFIED' && documentDecisions.some((item) => item.decision !== 'APPROVED')) {
+        setProblem('Approve every document before approving the company.')
+        return
+      }
+      if (choosing === 'VERIFIED' && documents.length === 0) {
+        setProblem('The company needs approved RCCM, NIU and address evidence before approval.')
+        return
+      }
+    }
     const from = status
     const to = choosing
     decide.mutate(
-      { companyId: company.companyId, verificationStatus: to, note: note.trim() || undefined },
+      {
+        companyId: company.companyId,
+        verificationStatus: to,
+        note: note.trim() || undefined,
+        documentDecisions,
+      },
       {
         onSuccess: ({ company: updated, postingsUnpublished }) => {
           setLatest(updated)
@@ -309,6 +395,28 @@ function DrawerContent({ titleId, company: initial, onClose }: { titleId: string
           </dl>
         </section>
 
+        <VerificationDocumentsReview
+          documents={verification.data?.documents ?? []}
+          isPending={verification.isPending}
+          isError={verification.isError}
+          reviewing={needsDocumentReview}
+          decisions={itemDecisions}
+          preview={preview}
+          loadingDocumentId={loadingDocumentId}
+          problem={evidenceProblem}
+          onOpen={showDocument}
+          onDecisionChange={(documentId, change) => {
+            setItemDecisions((current) => ({
+              ...current,
+              [documentId]: {
+                decision: change.decision ?? current[documentId]?.decision,
+                note: change.note ?? current[documentId]?.note ?? '',
+              },
+            }))
+            setProblem('')
+          }}
+        />
+
         <CompanyPostings companyId={company.companyId} query={postings} />
 
         <section className={styles.section} aria-labelledby={`${titleId}-history`}>
@@ -389,6 +497,166 @@ function DrawerContent({ titleId, company: initial, onClose }: { titleId: string
         )}
       </footer>
     </div>
+  )
+}
+
+function VerificationDocumentsReview({
+  documents,
+  isPending,
+  isError,
+  reviewing,
+  decisions,
+  preview,
+  loadingDocumentId,
+  problem,
+  onOpen,
+  onDecisionChange,
+}: {
+  documents: VerificationDocument[]
+  isPending: boolean
+  isError: boolean
+  reviewing: boolean
+  decisions: Record<string, ItemDecisionDraft>
+  preview: { documentId: string; url: string } | null
+  loadingDocumentId: string | null
+  problem: string
+  onOpen: (documentId: string) => void
+  onDecisionChange: (documentId: string, change: Partial<ItemDecisionDraft>) => void
+}) {
+  const activeDocument = documents.find((document) => document.documentId === preview?.documentId)
+  const canPreviewImage = Boolean(activeDocument?.contentType.startsWith('image/'))
+  const canPreviewPdf = activeDocument?.contentType === 'application/pdf'
+
+  return (
+    <section className={styles.section} aria-label="Company verification documents">
+      <h3 className={styles.eyebrow}>VERIFICATION EVIDENCE</h3>
+      {isPending ? (
+        <Skeleton height={120} radius="var(--radius-md)" />
+      ) : isError ? (
+        <p className={styles.quiet}>The verification documents could not be loaded.</p>
+      ) : documents.length === 0 ? (
+        <p className={styles.quiet}>
+          No evidence has been submitted. Approval requires RCCM, NIU and address evidence.
+        </p>
+      ) : (
+        <>
+          <ul className={styles.evidenceList}>
+            {documents.map((document) => {
+              const draft = decisions[document.documentId]
+              const currentDecision = reviewing ? draft?.decision : document.reviewDecision
+              const currentNote = reviewing ? draft?.note : document.reviewNote
+              return (
+                <li key={document.documentId} className={styles.evidenceItem}>
+                  <div className={styles.evidenceHeading}>
+                    <div className={styles.evidenceName}>
+                      <strong>{DOCUMENT_LABEL[document.documentType]}</strong>
+                      <span>{document.fileName}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.evidenceOpen}
+                      disabled={loadingDocumentId === document.documentId}
+                      onClick={() => onOpen(document.documentId)}
+                    >
+                      {loadingDocumentId === document.documentId
+                        ? 'Opening'
+                        : preview?.documentId === document.documentId
+                          ? 'Shown below'
+                          : 'View'}
+                    </button>
+                  </div>
+                  {!reviewing && (
+                    <div className={styles.evidenceStatus}>
+                      {document.preScreenStatus === 'NOT_RUN' && (
+                        <span>Pre-screen pending</span>
+                      )}
+                      {document.preScreenFindings?.map((finding) => (
+                        <span key={finding}>{finding}</span>
+                      ))}
+                      {document.reviewDecision ? (
+                        <>
+                          <span>
+                            {document.reviewDecision === 'APPROVED' ? 'Approved' : 'Rejected'}
+                            {document.reviewedAt
+                              ? ` by an admin on ${formatDateShort(document.reviewedAt)}`
+                              : ' by an admin'}
+                          </span>
+                          {document.reviewNote && <q>{document.reviewNote}</q>}
+                        </>
+                      ) : (
+                        <span>Not yet reviewed</span>
+                      )}
+                    </div>
+                  )}
+                  {reviewing && (
+                    <div className={styles.itemReview}>
+                      <div className={styles.itemDecisions} aria-label={`Decision for ${document.fileName}`}>
+                        {(['APPROVED', 'REJECTED'] as const).map((decision) => (
+                          <button
+                            key={decision}
+                            type="button"
+                            className={[
+                              styles.itemDecision,
+                              currentDecision === decision ? styles.itemDecisionSelected : '',
+                              decision === 'REJECTED' && currentDecision === decision
+                                ? styles.itemDecisionRejected
+                                : '',
+                            ].join(' ')}
+                            aria-pressed={currentDecision === decision}
+                            onClick={() => onDecisionChange(document.documentId, { decision })}
+                          >
+                            {decision === 'APPROVED' ? 'Approve item' : 'Reject item'}
+                          </button>
+                        ))}
+                      </div>
+                      <label className={styles.itemNote}>
+                        <span>Note for this item (optional)</span>
+                        <Textarea
+                          value={currentNote ?? ''}
+                          onChange={(event) =>
+                            onDecisionChange(document.documentId, { note: event.target.value })
+                          }
+                          rows={2}
+                          maxLength={500}
+                          className={styles.itemNoteInput}
+                        />
+                      </label>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {problem && (
+            <p className={styles.problem} role="alert">
+              {problem}
+            </p>
+          )}
+          {activeDocument && preview && (
+            <div className={styles.evidencePreview}>
+              <div className={styles.evidencePreviewHead}>
+                <strong>{activeDocument.fileName}</strong>
+                <a href={preview.url} target="_blank" rel="noopener noreferrer">
+                  Open file
+                </a>
+              </div>
+              {canPreviewImage ? (
+                <img src={preview.url} alt={activeDocument.fileName} className={styles.evidenceImage} />
+              ) : canPreviewPdf ? (
+                <iframe src={preview.url} title={activeDocument.fileName} className={styles.evidenceFrame} />
+              ) : (
+                <p className={styles.quiet}>
+                  This file type is not displayed in the browser. Use Open file to view or download it.
+                </p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {!isPending && !isError && documents.length > 0 && !preview && (
+        <p className={styles.quiet}>Choose View to display a document here.</p>
+      )}
+    </section>
   )
 }
 

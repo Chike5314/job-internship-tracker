@@ -10,7 +10,7 @@ import { Icon } from '@/ui/Icon'
 import { Skeleton } from '@/ui/Skeleton'
 import { useToast } from '@/ui/ToastProvider'
 import { formatDateShort, formatRelativeTime } from '@/lib/formatDate'
-import { useCompanyAnalytics, useMyCompany, useMyPostings, useUpdatePosting } from './useCompany'
+import { useCanWriteCompany, useCompanyAnalytics, useMyCompany, useMyPostings, useUpdatePosting } from './useCompany'
 import styles from './CompanyPostingsPage.module.css'
 
 type Filter = 'ALL' | JobSummary['postingStatus']
@@ -86,6 +86,7 @@ function location(job: JobSummary): string {
 
 export function CompanyPostingsPage() {
   const { data: company } = useMyCompany()
+  const canWrite = useCanWriteCompany()
   const postings = useMyPostings()
   const analytics = useCompanyAnalytics()
   const [tab, setTab] = useState<Filter>('ALL')
@@ -171,10 +172,10 @@ export function CompanyPostingsPage() {
             Everything {companyName ?? 'your company'} has posted. Drafts are visible only to you.
           </p>
         </div>
-        <ButtonLink variant="primary" to="/company/postings/new" className={styles.cta}>
+        {canWrite && <ButtonLink variant="primary" to="/company/postings/new" className={styles.cta}>
           <Icon name="add" size={16} />
           New posting
-        </ButtonLink>
+        </ButtonLink>}
       </header>
 
       <div className={styles.tiles}>
@@ -285,6 +286,7 @@ export function CompanyPostingsPage() {
 
 function PostingRow({ job, counts }: { job: JobSummary; counts?: Counts }) {
   const update = useUpdatePosting(job.jobId)
+  const canWrite = useCanWriteCompany()
   const { showToast } = useToast()
   const deadline = deadlineCell(job)
   const status = job.postingStatus
@@ -354,12 +356,12 @@ function PostingRow({ job, counts }: { job: JobSummary; counts?: Counts }) {
           )}
           {/* A closed posting keeps Edit as well, since editing is how it is
               reopened. An expired one stays as it ended. */}
-          {status !== 'EXPIRED' && (
+          {canWrite && status !== 'EXPIRED' && (
             <Link to={`/company/postings/${job.jobId}/edit`} className={styles.action}>
               {status === 'DRAFT' ? 'Continue editing' : 'Edit'}
             </Link>
           )}
-          {status === 'PUBLISHED' && (
+          {canWrite && status === 'PUBLISHED' && (
             <button type="button" className={styles.close} onClick={close} disabled={update.isPending}>
               Close
             </button>

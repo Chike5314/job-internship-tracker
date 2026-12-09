@@ -9,8 +9,9 @@ import pytest
 from conftest import call
 
 ADMIN = ("Admins",)
-RECRUITER = ("Recruiters",)
+COMPANY = ("Companies",)
 APPLICANT = ("Applicants",)
+RECRUITER = COMPANY
 
 
 def company_handler():
@@ -30,7 +31,7 @@ def user_pool(aws, monkeypatch):
             {"Name": "companyName", "AttributeDataType": "String", "Mutable": True},
         ],
     )["UserPool"]["Id"]
-    for group in ("Applicants", "Recruiters", "Admins"):
+    for group in ("Applicants", "Companies", "Admins"):
         idp.create_group(GroupName=group, UserPoolId=pool_id)
 
     from common import config
@@ -65,13 +66,13 @@ def test_an_admin_creates_the_account_and_the_company_together(user_pool):
     assert payload["company"]["createdByAdmin"] == "admin_1"
 
 
-def test_the_new_account_lands_in_the_recruiter_group(user_pool):
+def test_the_new_account_lands_in_the_companies_group(user_pool):
     _, payload = create()
     idp = boto3.client("cognito-idp", region_name="us-east-1")
     groups = idp.admin_list_groups_for_user(
         UserPoolId=user_pool, Username="beta@example.com"
     )["Groups"]
-    assert [group["GroupName"] for group in groups] == ["Recruiters"]
+    assert [group["GroupName"] for group in groups] == ["Companies"]
 
 
 def test_the_creation_is_the_first_entry_in_the_moderation_history(user_pool):
@@ -94,7 +95,7 @@ def test_a_duplicate_email_address_is_refused(user_pool):
 
 
 def test_only_an_admin_may_create_a_company_this_way(user_pool):
-    for groups in (RECRUITER, APPLICANT):
+    for groups in (COMPANY, APPLICANT):
         status, _ = call(
             company_handler(),
             "POST",
