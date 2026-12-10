@@ -110,6 +110,15 @@ class PersistenceStack(cdk.Stack):
             ),
             removal_policy=removal,
         )
+        self.verification_documents_table.add_global_secondary_index(
+            index_name="RetentionIndex",
+            partition_key=dynamodb.Attribute(
+                name="retentionStatus", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="deleteAfter", type=dynamodb.AttributeType.NUMBER
+            ),
+        )
 
         # FR-15.1 and FR-15.2. A company is an organisation and each login
         # holds an independent membership in this table.

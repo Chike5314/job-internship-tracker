@@ -238,6 +238,13 @@ class ApplicationStack(cdk.Stack):
         users.grant_read_data(self.processor_fn)
         notifications.grant_read_write_data(self.processor_fn)
         bucket.grant_read(self.processor_fn)
+        verification_documents.grant_read_write_data(self.processor_fn)
+        self.processor_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:DeleteObject"],
+                resources=[bucket.arn_for_objects("company-verification/*")],
+            )
+        )
         self.recruiter_topic.grant_publish(self.processor_fn)
         persistence.parsing_secret.grant_read(self.processor_fn)
 
@@ -289,6 +296,21 @@ class ApplicationStack(cdk.Stack):
                 targets.LambdaFunction(
                     self.processor_fn,
                     event=events.RuleTargetInput.from_object({"task": "EXPIRE_POSTINGS"}),
+                )
+            ],
+        )
+        events.Rule(
+            self,
+            "VerificationDocumentDeletionRule",
+            rule_name=f"{config.prefix}-verification-document-deletion",
+            description="Deletes company verification files after their retention period.",
+            schedule=events.Schedule.rate(cdk.Duration.days(1)),
+            targets=[
+                targets.LambdaFunction(
+                    self.processor_fn,
+                    event=events.RuleTargetInput.from_object(
+                        {"task": "EXPIRE_VERIFICATION_DOCUMENTS"}
+                    ),
                 )
             ],
         )

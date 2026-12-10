@@ -16,7 +16,7 @@ from typing import Any, Dict, List
 
 from boto3.dynamodb.conditions import Attr, Key
 
-from common import alerts, dynamo, email, notifications
+from common import alerts, dynamo, email, notifications, storage, verification
 from common.access import find_company, find_user
 from common.parsing import parse_documents
 from common.time_utils import is_past, now_iso
@@ -28,6 +28,8 @@ logger.setLevel(logging.INFO)
 def lambda_handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     if event.get("task") == "EXPIRE_POSTINGS":
         return expire_postings()
+    if event.get("task") == "EXPIRE_VERIFICATION_DOCUMENTS":
+        return expire_verification_documents()
     if "Records" in event:
         return handle_queue(event)
     logger.warning("processor received an event it does not handle")
@@ -177,3 +179,24 @@ def expire_postings() -> Dict[str, Any]:
 
     logger.info("expiry sweep checked %s postings and expired %s", len(postings), expired)
     return {"checked": len(postings), "expired": expired}
+
+
+def expire_verification_documents() -> Dict[str, Any]:
+    """FR-16.9. Remove reviewed files after their retention period."""
+    from datetime import datetime, timezone
+
+    due = verification.due_for_deletion(int(datetime.now(timezone.utc).timestamp()))
+    deleted = 0
+    for item in due:
+        key = str(item.get("s3Key", ""))
+        verification.assert_company_key(str(item["companyId"]), key)
+        storage.delete_object(key)
+        verification.mark_deleted(item)
+        deleted += 1
+
+    logger.info(
+        "verification document retention checked %s files and deleted %s",
+        len(due),
+        deleted,
+    )
+    return {"checked": len(due), "deleted": deleted}

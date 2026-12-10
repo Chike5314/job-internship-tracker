@@ -403,6 +403,32 @@ def record_admin_decision(
     )["Item"]
 
 
+def due_for_deletion(now_epoch: int) -> List[Dict[str, Any]]:
+    return dynamo.query_all(
+        dynamo.verification_documents(),
+        key_condition=(
+            Key("retentionStatus").eq(PENDING_DELETION)
+            & Key("deleteAfter").lte(now_epoch)
+        ),
+        index_name="RetentionIndex",
+        limit=1000,
+    )
+
+
+def mark_deleted(item: Dict[str, Any]) -> None:
+    table = dynamo.verification_documents()
+    table.update_item(
+        Key={"companyId": item["companyId"], "documentId": item["documentId"]},
+        UpdateExpression="SET retentionStatus = :deleted, deletedAt = :now",
+        ConditionExpression="retentionStatus = :pending",
+        ExpressionAttributeValues={
+            ":deleted": DELETED,
+            ":pending": PENDING_DELETION,
+            ":now": now_iso(),
+        },
+    )
+
+
 def public_view(item: Dict[str, Any]) -> Dict[str, Any]:
     return {
         field: item[field]

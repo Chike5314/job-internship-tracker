@@ -131,6 +131,10 @@ def head_object(key: str) -> Dict[str, Any]:
     return _client().head_object(Bucket=config.DOCUMENTS_BUCKET, Key=key)
 
 
+def delete_object(key: str) -> None:
+    _client().delete_object(Bucket=config.DOCUMENTS_BUCKET, Key=key)
+
+
 def get_object_bytes(key: str, max_bytes: int = 8_000_000) -> bytes:
     response = _client().get_object(Bucket=config.DOCUMENTS_BUCKET, Key=key)
     return response["Body"].read(max_bytes)

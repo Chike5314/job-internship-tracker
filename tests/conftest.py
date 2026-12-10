@@ -166,6 +166,18 @@ def _create_tables(ddb):
         AttributeDefinitions=[
             {"AttributeName": "companyId", "AttributeType": "S"},
             {"AttributeName": "documentId", "AttributeType": "S"},
+            {"AttributeName": "retentionStatus", "AttributeType": "S"},
+            {"AttributeName": "deleteAfter", "AttributeType": "N"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "RetentionIndex",
+                "KeySchema": [
+                    {"AttributeName": "retentionStatus", "KeyType": "HASH"},
+                    {"AttributeName": "deleteAfter", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
         ],
         **on_demand,
     )
