@@ -24,6 +24,8 @@ os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
 os.environ["STAGE"] = "test"
 os.environ["USERS_TABLE"] = "test-users"
 os.environ["COMPANIES_TABLE"] = "test-companies"
+os.environ["ORGANISATIONS_TABLE"] = "test-organisations"
+os.environ["MEMBERS_TABLE"] = "test-members"
 os.environ["JOBS_TABLE"] = "test-jobs"
 os.environ["APPLICATIONS_TABLE"] = "test-applications"
 os.environ["NOTIFICATIONS_TABLE"] = "test-notifications"
@@ -84,6 +86,50 @@ def _create_tables(ddb):
                 "KeySchema": [
                     {"AttributeName": "verificationStatus", "KeyType": "HASH"},
                     {"AttributeName": "createdAt", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-organisations",
+        KeySchema=[{"AttributeName": "organisationId", "KeyType": "HASH"}],
+        AttributeDefinitions=[
+            {"AttributeName": "organisationId", "AttributeType": "S"},
+            {"AttributeName": "verificationStatus", "AttributeType": "S"},
+            {"AttributeName": "createdAt", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "VerificationStatusIndex",
+                "KeySchema": [
+                    {"AttributeName": "verificationStatus", "KeyType": "HASH"},
+                    {"AttributeName": "createdAt", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ],
+        **on_demand,
+    )
+
+    ddb.create_table(
+        TableName="test-members",
+        KeySchema=[
+            {"AttributeName": "companyId", "KeyType": "HASH"},
+            {"AttributeName": "userId", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "companyId", "AttributeType": "S"},
+            {"AttributeName": "userId", "AttributeType": "S"},
+        ],
+        GlobalSecondaryIndexes=[
+            {
+                "IndexName": "UserMembershipIndex",
+                "KeySchema": [
+                    {"AttributeName": "userId", "KeyType": "HASH"},
+                    {"AttributeName": "companyId", "KeyType": "RANGE"},
                 ],
                 "Projection": {"ProjectionType": "ALL"},
             }
