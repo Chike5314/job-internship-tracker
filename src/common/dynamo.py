@@ -32,6 +32,14 @@ def companies():
     return table(config.COMPANIES_TABLE)
 
 
+def organisations():
+    return table(config.ORGANISATIONS_TABLE)
+
+
+def members():
+    return table(config.MEMBERS_TABLE)
+
+
 def jobs():
     return table(config.JOBS_TABLE)
 
