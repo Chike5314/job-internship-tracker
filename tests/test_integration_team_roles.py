@@ -351,3 +351,27 @@ def test_lazy_migration_makes_original_login_owner(aws):
     membership = team.get_membership("legacy_owner", "legacy_owner")
     assert membership["role"] == "OWNER"
     assert payload["company"]["membershipRole"] == "OWNER"
+
+
+def test_removed_original_owner_is_not_reinstated_by_lazy_migration(aws):
+    from common import dynamo, team
+    from common.auth import Caller
+
+    dynamo.organisations().put_item(Item={
+        "organisationId": "legacy_owner",
+        "companyId": "legacy_owner",
+        "companyName": "Legacy Co",
+        "verificationStatus": "VERIFIED",
+        "createdAt": "2026-01-01T00:00:00Z",
+    })
+    dynamo.members().put_item(Item={
+        "companyId": "legacy_owner",
+        "userId": "legacy_owner",
+        "role": team.OWNER,
+        "status": team.REMOVED,
+    })
+    caller = Caller(user_id="legacy_owner", email="owner@example.com", name="Owner", groups=["Companies"])
+
+    assert team.resolve_company_id(caller) is None
+    row = dynamo.members().get_item(Key={"companyId": "legacy_owner", "userId": "legacy_owner"})["Item"]
+    assert row["status"] == team.REMOVED

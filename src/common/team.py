@@ -88,6 +88,15 @@ def lazy_migrate_company(caller: Caller) -> Optional[Dict]:
     if not company:
         return None
 
+    # Only a login that has never held a membership row is migrated. A row
+    # that exists, even as REMOVED, is a decision a team Owner made, and the
+    # original login must not get its Owner role back by signing in again.
+    existing = dynamo.members().get_item(
+        Key={"companyId": caller.user_id, "userId": caller.user_id}
+    ).get("Item")
+    if existing:
+        return company if existing.get("status") == ACTIVE else None
+
     ensure_member(
         caller.user_id,
         caller.user_id,
