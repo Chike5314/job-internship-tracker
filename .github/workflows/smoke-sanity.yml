@@ -2,7 +2,8 @@ name: Smoke and sanity tests
 
 # The fast gate on the dev branch, where every task lands first. Smoke asks
 # whether the build stands up at all: it compiles, the stacks synthesise, the
-# frontend builds, and one critical path per service works. Sanity runs only when
+# frontend builds, one critical path per service works, and the main public
+# pages open in a real browser (Playwright, tests tagged @smoke). Sanity runs only when
 # smoke passes and looks closely at the change itself: the access control and core
 # rule tests, plus every test file that covers the code the change touched
 # (scripts/select_sanity_tests.py). The full suite waits for the regression
@@ -65,9 +66,37 @@ jobs:
           path: reports/
           retention-days: 7
 
+  browser-smoke:
+    name: Browser smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # The tests tagged @smoke, on desktop and phone width, against the built
+      # app with the API answered by e2e/fixtures.ts.
+      - name: Playwright smoke tests
+        run: npm run e2e:smoke
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-smoke-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
   sanity:
     name: Sanity
-    needs: smoke
+    needs: [smoke, browser-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

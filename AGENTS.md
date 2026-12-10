@@ -28,6 +28,7 @@ file, then `CLAUDE.md` (the working memory of the project), before changing code
 python -m pytest                                                    # backend, about 20 seconds
 npx aws-cdk@2 synth --quiet                                         # infrastructure compiles
 cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build
+cd frontend && npm run e2e:smoke                                    # browser smoke tests (Playwright)
 ```
 
 Run the parts your change touches at the least, and say in the pull request which

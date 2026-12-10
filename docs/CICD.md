@@ -62,6 +62,10 @@ clear failure.
 - `cdk synth` succeeds,
 - the frontend installs and builds.
 
+**Browser smoke** runs beside it: Playwright opens the built app in Chromium, at
+desktop and phone width, and checks the landing page, the postings list, a posting
+page and the sign in form. These are the browser tests tagged `@smoke`.
+
 **Sanity** looks closely at the change:
 
 - the tests marked `sanity` pass: who may read and change what, the state model,
@@ -93,7 +97,35 @@ The full suite on everything, with reports:
   floor as coverage grows. The JUnit and coverage reports are kept as run artifacts
   for 14 days, and the run summary shows the pass count.
 - **CDK synth** proves the stacks still synthesise.
-- **Frontend regression** runs `npm ci`, lint, typecheck, Vitest and the build.
+- **Frontend regression** runs `npm ci`, lint, typecheck, Vitest, the build, and
+  every Playwright browser test at desktop and phone width. The HTML report is kept
+  as a run artifact.
+
+## Browser tests (Playwright)
+
+They live in `frontend/e2e/`, configured by `frontend/playwright.config.ts`.
+
+- `frontend/e2e/smoke.spec.ts`: the `@smoke` tests, one per main public page.
+- `frontend/e2e/navigation.spec.ts`: search, a missing posting, the route guards
+  that send a signed out visitor to sign in, and the not found page.
+- `frontend/e2e/fixtures.ts`: the test data. Every call to the API is answered
+  from here, so the tests need no AWS account and never touch real data. A route
+  the fixtures do not know answers 404.
+
+The app is built with a fake API host and served by `vite preview` on port 3000.
+Run them locally from `frontend/`:
+
+```bash
+npx playwright install chromium   # once
+npm run e2e:smoke                  # the smoke set
+npm run e2e                        # everything
+npx playwright show-report         # after a failure, with screenshots and traces
+```
+
+A new page or journey gets a browser test in `frontend/e2e/`. Tag it `@smoke` in
+its title only when it is a main path that must work on every change. Signed in
+journeys need the sign in step mocked first, which is the next piece of work
+here.
 
 The nightly run tests `testing` and `main` side by side, so a dependency release
 that breaks something is caught before anyone merges. A manual run can test any
@@ -157,7 +189,7 @@ ruleset, enforcement Active. Make one ruleset per branch:
 
 | Ruleset | Target | Required status checks |
 |---|---|---|
-| Protect dev | `dev` | Backend tests, CDK synth, Frontend checks, Smoke, Sanity |
+| Protect dev | `dev` | Backend tests, CDK synth, Frontend checks, Smoke, Browser smoke, Sanity |
 | Protect testing | `testing` | Backend tests, CDK synth, Frontend checks, Backend regression (this change), CDK synth (this change), Frontend regression (this change) |
 | Protect main | default branch | the same as `testing` |
 
