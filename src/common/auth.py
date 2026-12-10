@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 from common.errors import ForbiddenError, UnauthorizedError
 
 APPLICANTS = "Applicants"
-RECRUITERS = "Recruiters"
+COMPANIES = "Companies"
 ADMINS = "Admins"
 
 
@@ -26,8 +26,8 @@ class Caller:
         return APPLICANTS in self.groups
 
     @property
-    def is_recruiter(self) -> bool:
-        return RECRUITERS in self.groups
+    def is_company(self) -> bool:
+        return COMPANIES in self.groups
 
     @property
     def is_admin(self) -> bool:

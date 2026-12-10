@@ -15,7 +15,7 @@ import { initials } from '@/lib/initials'
 import { currentInterview, hasOpenInterview, interviewRound, nextRound, roundName } from '@/lib/interviews'
 import { InterviewForm } from './InterviewForm'
 import { RECRUITER_STATUS_LABEL, recruiterShortLabel } from './pipeline'
-import { useRecruiterActions, useRecruiterApplication, type InterviewSlot } from './useCompany'
+import { useCanWriteCompany, useRecruiterActions, useRecruiterApplication, type InterviewSlot } from './useCompany'
 import styles from './ApplicationDrawer.module.css'
 
 /**
@@ -186,6 +186,7 @@ export function DrawerContent({
   layout?: 'drawer' | 'page'
 }) {
   const { move, reinstate, schedule, reschedule, complete } = useRecruiterActions(application.applicationId, jobId)
+  const canWrite = useCanWriteCompany()
   const [mode, setMode] = useState<Mode>(null)
   const [note, setNote] = useState('')
   const [flash, setFlash] = useState('')
@@ -275,6 +276,7 @@ export function DrawerContent({
   }
 
   const actions: { label: string; tone: 'primary' | 'secondary' | 'reject'; to: Mode }[] =
+    !canWrite ? [] :
     status === 'REJECTED'
       ? [{ label: 'Undo rejection', tone: 'secondary', to: 'REINSTATE' }]
       : status === 'UNDER_REVIEW'

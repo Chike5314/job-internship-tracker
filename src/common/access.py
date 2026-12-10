@@ -6,7 +6,7 @@ this same check applied to different records.
 """
 from typing import Any, Dict
 
-from common import dynamo
+from common import dynamo, team
 from common.auth import Caller
 from common.errors import ForbiddenError, NotFoundError
 
@@ -23,14 +23,28 @@ def find_user(user_id: str) -> Dict[str, Any]:
 
 
 def get_company(company_id: str) -> Dict[str, Any]:
-    item = dynamo.companies().get_item(Key={"companyId": company_id}).get("Item")
+    item = dynamo.organisations().get_item(
+        Key={"organisationId": company_id}
+    ).get("Item")
+    if not item:
+        from common.team import resolve_company_id_for_user
+        resolved = resolve_company_id_for_user(company_id)
+        if resolved:
+            item = dynamo.organisations().get_item(
+                Key={"organisationId": resolved}
+            ).get("Item")
     if not item:
         raise NotFoundError("We could not find that company.")
     return item
 
 
 def find_company(company_id: str) -> Dict[str, Any]:
-    return dynamo.companies().get_item(Key={"companyId": company_id}).get("Item") or {}
+    return (
+        dynamo.organisations()
+        .get_item(Key={"organisationId": company_id})
+        .get("Item")
+        or {}
+    )
 
 
 def get_job(job_id: str) -> Dict[str, Any]:
@@ -54,17 +68,25 @@ def get_application(application_id: str) -> Dict[str, Any]:
 def assert_owns_job(caller: Caller, job: Dict[str, Any]) -> None:
     if caller.is_admin:
         return
-    if job.get("companyId") != caller.user_id:
-        # Says nothing about whether the posting exists, per the 403 rule in the
-        # validation table.
-        raise ForbiddenError("You are not allowed to work with this posting.")
+    team.require_team_write(caller, str(job.get("companyId", "")))
+
+
+def assert_can_read_job(caller: Caller, job: Dict[str, Any]) -> Dict[str, Any]:
+    if caller.is_admin:
+        return {"companyId": job.get("companyId"), "role": "ADMIN", "status": team.ACTIVE}
+    return team.require_team_read(caller, str(job.get("companyId", "")))
 
 
 def assert_owns_company(caller: Caller, company_id: str) -> None:
     if caller.is_admin:
         return
-    if company_id != caller.user_id:
-        raise ForbiddenError("You are not allowed to work with this account.")
+    team.require_team_write(caller, company_id)
+
+
+def assert_can_read_company(caller: Caller, company_id: str) -> Dict[str, Any]:
+    if caller.is_admin:
+        return {"companyId": company_id, "role": "ADMIN", "status": team.ACTIVE}
+    return team.require_team_read(caller, company_id)
 
 
 def assert_can_read_application(caller: Caller, application: Dict[str, Any]) -> None:
@@ -72,6 +94,7 @@ def assert_can_read_application(caller: Caller, application: Dict[str, Any]) -> 
         return
     if caller.is_applicant and application.get("applicantId") == caller.user_id:
         return
-    if caller.is_recruiter and application.get("companyId") == caller.user_id:
+    if caller.is_company:
+        team.require_team_read(caller, str(application.get("companyId", "")))
         return
     raise ForbiddenError("You are not allowed to view this application.")

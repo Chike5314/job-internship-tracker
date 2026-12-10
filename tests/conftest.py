@@ -51,6 +51,7 @@ def _clear_cached_clients():
 
     for cached in (
         dynamo._resource,
+        dynamo.transact_client,
         dynamo.table,
         storage._client,
         email._client,
@@ -266,6 +267,9 @@ def aws(monkeypatch):
         boto3.client("ses", region_name=REGION).verify_email_identity(
             EmailAddress="no-reply@example.com"
         )
+        boto3.client("ses", region_name=REGION).verify_email_identity(
+            EmailAddress="invitee@example.com"
+        )
 
         from common import config
 
@@ -329,12 +333,3 @@ def call(handler, *args, **kwargs):
 
     response = handler(event(*args, **kwargs), None)
     return response["statusCode"], json.loads(response["body"])
-
-
-def pytest_collection_modifyitems(items):
-    """Marks everything in a test_integration_ file, so the two layers can be
-    run separately: `-m "not integration"` is the fast pass that needs no moto.
-    """
-    for item in items:
-        if "test_integration_" in item.nodeid:
-            item.add_marker(pytest.mark.integration)

@@ -4,20 +4,9 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from common import dynamo
+from common import dynamo, team
+from conftest import call
 from scripts.migrate_legacy_companies import MigrationError, main, migrate
-
-
-def _seed_membership(company_id, user_id, *, role, invited_email, invited_by):
-    dynamo.members().put_item(Item={
-        "companyId": company_id,
-        "userId": user_id,
-        "role": role,
-        "status": "ACTIVE",
-        "invitedEmail": invited_email,
-        "invitedBy": invited_by,
-        "joinedAt": "2026-12-01T00:00:00Z",
-    })
 
 
 def _create_user(idp, pool_id, email):
@@ -82,10 +71,10 @@ def migration_world():
             owner_users.append(user)
 
         existing_owner = owner_users[0]
-        _seed_membership(
+        team.ensure_member(
             existing_owner["userId"],
             existing_owner["userId"],
-            role="OWNER",
+            role=team.OWNER,
             invited_email="legacy-1@example.com",
             invited_by=existing_owner["userId"],
         )
@@ -105,10 +94,10 @@ def migration_world():
             "createdAt": "2026-12-01T12:00:00Z",
         }
         dynamo.companies().put_item(Item=current_company)
-        _seed_membership(
+        team.ensure_member(
             current_company["companyId"],
             current_owner["userId"],
-            role="OWNER",
+            role=team.OWNER,
             invited_email="current@example.com",
             invited_by=current_owner["userId"],
         )
@@ -120,10 +109,10 @@ def migration_world():
             Username=teammate["username"],
             GroupName="Recruiters",
         )
-        _seed_membership(
+        team.ensure_member(
             current_company["companyId"],
             teammate["userId"],
-            role="RECRUITER",
+            role=team.RECRUITER,
             invited_email="teammate@example.com",
             invited_by=current_owner["userId"],
         )
@@ -353,9 +342,9 @@ def test_apply_preserves_ids_statuses_and_relationships_and_is_idempotent(migrat
         assert organisation["verificationStatus"] == company["verificationStatus"]
         if company["createdAt"] < "2026-11-17T00:00:00Z":
             assert organisation["firstOwnerUserId"] == company["companyId"]
-            membership = dynamo.members().get_item(
-                Key={"companyId": company["companyId"], "userId": company["companyId"]}
-            )["Item"]
+            membership = team.get_membership(
+                company["companyId"], company["companyId"]
+            )
             assert membership["role"] == "OWNER"
 
     assert {item["jobId"]: item for item in dynamo.jobs().scan()["Items"]} == before_postings
@@ -371,6 +360,48 @@ def test_apply_preserves_ids_statuses_and_relationships_and_is_idempotent(migrat
         assert "Recruiters" not in _group_names(world, user["username"])
     assert "Companies" in _group_names(world, world["teammate"]["username"])
     assert "Recruiters" not in _group_names(world, world["teammate"]["username"])
+
+    company_handler = __import__(
+        "handlers.company_service.handler", fromlist=["lambda_handler"]
+    ).lambda_handler
+    owner_id = world["owners"][0]["userId"]
+    status, mine = call(
+        company_handler,
+        "GET",
+        "/companies/mine",
+        user=owner_id,
+        groups=("Companies",),
+    )
+    assert status == 200
+    assert mine["company"]["companyId"] == owner_id
+    jobs_handler = __import__(
+        "handlers.jobs_service.handler", fromlist=["lambda_handler"]
+    ).lambda_handler
+    status, mine_jobs = call(
+        jobs_handler,
+        "GET",
+        "/jobs/mine",
+        user=owner_id,
+        groups=("Companies",),
+    )
+    assert status == 200
+    assert {job["companyId"] for job in mine_jobs["jobs"]} == {owner_id}
+    application_handler = __import__(
+        "handlers.application_service.handler", fromlist=["lambda_handler"]
+    ).lambda_handler
+    status, application_detail = call(
+        application_handler,
+        "GET",
+        "/applications/{id}",
+        user=owner_id,
+        groups=("Companies",),
+        path={"id": world["applications"][0]["applicationId"]},
+    )
+    assert status == 200, application_detail
+    assert (
+        application_detail["application"]["companyName"]
+        == "Legacy Company 1"
+    )
 
     second = _migrate(world, dry_run=False)
     assert second["status"] == "COMMITTED"

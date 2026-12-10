@@ -126,7 +126,7 @@ export const router = createBrowserRouter([
     // destination under /company is for recruiters and admins, so the check
     // belongs where the branch starts.
     element: (
-      <RequireGroup group="Recruiters">
+      <RequireGroup group="Companies">
         <CompanyShell />
       </RequireGroup>
     ),
@@ -166,7 +166,7 @@ export const router = createBrowserRouter([
     // The posting editor is one sitting's work as well, so it leaves the rail
     // and the search bar behind and brings its own header and steps.
     element: (
-      <RequireGroup group="Recruiters">
+      <RequireGroup group="Companies">
         <FocusLayout />
       </RequireGroup>
     ),

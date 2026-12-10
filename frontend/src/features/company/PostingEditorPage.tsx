@@ -16,7 +16,7 @@ import { DocumentsStep } from './DocumentsStep'
 import { PostingPreview } from './PostingPreview'
 import { PublishStep } from './PublishStep'
 import { DEFAULT_DOCUMENTS, blockers, draftFromJob, emptyDraft, toSave } from './postingDraft'
-import { useMyCompany, useMyPosting, useSavePosting } from './useCompany'
+import { useCanWriteCompany, useMyCompany, useMyPosting, useSavePosting } from './useCompany'
 import styles from './PostingEditorPage.module.css'
 
 type Step = 1 | 2 | 3 | 4
@@ -85,6 +85,7 @@ function PostingEditor({ job }: { job?: JobSummary }) {
   const [params, setParams] = useSearchParams()
   const step = toStep(params.get('step'))
   const company = useMyCompany()
+  const canWrite = useCanWriteCompany()
   const save = useSavePosting()
   const { showToast } = useToast()
   const mainRef = useRef<HTMLElement>(null)
@@ -184,6 +185,13 @@ function PostingEditor({ job }: { job?: JobSummary }) {
 
   const showSaveErrors = tried === 'save'
   const showPublishErrors = tried === 'publish'
+  if (!canWrite) {
+    return (
+      <div className={styles.page}>
+        <ErrorState heading="Viewer access" body="Your role allows you to read postings but not create or edit them." />
+      </div>
+    )
+  }
 
   return (
     <div className={styles.page}>

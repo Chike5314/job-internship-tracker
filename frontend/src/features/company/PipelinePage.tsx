@@ -17,6 +17,7 @@ import { BULK_LIMIT, COLUMNS, RECRUITER_STATUS_LABEL, applicantName, refusalReas
 import {
   useBulkSchedule,
   useBulkStatus,
+  useCanWriteCompany,
   useCompanyInterviews,
   useExportPipeline,
   useMyCompany,
@@ -68,6 +69,7 @@ export function PipelinePage() {
   const posting = useMyPosting(jobId)
   const pipeline = usePipeline(jobId)
   const company = useMyCompany()
+  const canWrite = useCanWriteCompany()
   const bulk = useBulkStatus(jobId ?? '')
   const bulkSchedule = useBulkSchedule(jobId ?? '')
   // Every upcoming interview the company has, across all its postings, so a
@@ -341,14 +343,14 @@ export function PipelinePage() {
             <span className={styles.totalValue}>{total}</span>
             <span className={styles.totalLabel}>applicant{total === 1 ? '' : 's'}</span>
           </p>
-          <Button variant="secondary" className={styles.headButton} loading={exportCsv.isPending} onClick={runExport}>
+          {canWrite && <Button variant="secondary" className={styles.headButton} loading={exportCsv.isPending} onClick={runExport}>
             <Icon name="download" size={16} />
             Export CSV
-          </Button>
-          <Link to={`/company/postings/${jobId}/edit`} className={styles.headLink}>
+          </Button>}
+          {canWrite && <Link to={`/company/postings/${jobId}/edit`} className={styles.headLink}>
             Edit posting
-          </Link>
-          {job?.postingStatus === 'PUBLISHED' && (
+          </Link>}
+          {canWrite && job?.postingStatus === 'PUBLISHED' && (
             <button
               type="button"
               className={styles.closePosting}
@@ -475,7 +477,7 @@ export function PipelinePage() {
 
       {picked.size > 0 && !result && (
         <div className={['glass-dense', styles.float].join(' ')} role="region" aria-label="Bulk actions">
-          <div className={styles.bulkRow}>
+          {canWrite && <div className={styles.bulkRow}>
             <p className={styles.bulkText}>
               <span className={styles.bulkCount}>
                 {picked.size === 1 ? '1 application selected' : `${picked.size} applications selected`}
@@ -522,7 +524,7 @@ export function PipelinePage() {
             <button type="button" className={styles.bulkQuiet} onClick={clearPicked}>
               Clear
             </button>
-          </div>
+          </div>}
           {confirming === 'INTERVIEW' && (
             <InterviewForm
               title={`Book ${toInterview.length} interview${toInterview.length === 1 ? '' : 's'}`}

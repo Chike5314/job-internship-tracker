@@ -79,7 +79,8 @@ class ApplicationStack(cdk.Stack):
         common_env = {
             "STAGE": config.stage,
             "USERS_TABLE": persistence.users_table.table_name,
-            "COMPANIES_TABLE": persistence.companies_table.table_name,
+            "ORGANISATIONS_TABLE": persistence.organisations_table.table_name,
+            "MEMBERS_TABLE": persistence.members_table.table_name,
             "JOBS_TABLE": persistence.jobs_table.table_name,
             "APPLICATIONS_TABLE": persistence.applications_table.table_name,
             "NOTIFICATIONS_TABLE": persistence.notifications_table.table_name,
@@ -155,18 +156,21 @@ class ApplicationStack(cdk.Stack):
         # Permissions, granted narrowly per function
         # ------------------------------------------------------------------
         users = persistence.users_table
-        companies = persistence.companies_table
+        organisations = persistence.organisations_table
+        members = persistence.members_table
         jobs = persistence.jobs_table
         applications = persistence.applications_table
         notifications = persistence.notifications_table
         bucket = persistence.documents_bucket
 
         users.grant_read_write_data(self.auth_fn)
-        companies.grant_read_write_data(self.auth_fn)
+        organisations.grant_read_write_data(self.auth_fn)
+        members.grant_read_data(self.auth_fn)
         bucket.grant_put(self.auth_fn)
         bucket.grant_read(self.auth_fn)
 
-        companies.grant_read_write_data(self.company_fn)
+        organisations.grant_read_write_data(self.company_fn)
+        members.grant_read_write_data(self.company_fn)
         jobs.grant_read_write_data(self.company_fn)
         users.grant_read_data(self.company_fn)
         notifications.grant_read_write_data(self.company_fn)
@@ -192,15 +196,17 @@ class ApplicationStack(cdk.Stack):
         )
 
         jobs.grant_read_write_data(self.jobs_fn)
-        companies.grant_read_data(self.jobs_fn)
+        organisations.grant_read_data(self.jobs_fn)
+        members.grant_read_write_data(self.jobs_fn)
         applications.grant_read_write_data(self.jobs_fn)
         users.grant_read_data(self.jobs_fn)
         bucket.grant_put(self.jobs_fn)
         bucket.grant_read(self.jobs_fn)
 
         applications.grant_read_write_data(self.application_fn)
+        members.grant_read_data(self.application_fn)
         jobs.grant_read_data(self.application_fn)
-        companies.grant_read_data(self.application_fn)
+        organisations.grant_read_data(self.application_fn)
         users.grant_read_write_data(self.application_fn)
         bucket.grant_put(self.application_fn)
         bucket.grant_read(self.application_fn)
@@ -210,12 +216,12 @@ class ApplicationStack(cdk.Stack):
         self.recruiter_topic.grant_publish(self.notification_fn)
         applications.grant_read_data(self.notification_fn)
         jobs.grant_read_data(self.notification_fn)
-        companies.grant_read_data(self.notification_fn)
+        organisations.grant_read_data(self.notification_fn)
         users.grant_read_data(self.notification_fn)
 
         applications.grant_read_write_data(self.processor_fn)
         jobs.grant_read_write_data(self.processor_fn)
-        companies.grant_read_data(self.processor_fn)
+        organisations.grant_read_data(self.processor_fn)
         users.grant_read_data(self.processor_fn)
         notifications.grant_read_write_data(self.processor_fn)
         bucket.grant_read(self.processor_fn)

@@ -11,7 +11,7 @@ import pytest
 from conftest import call, event
 
 APPLICANT = ("Applicants",)
-RECRUITER = ("Recruiters",)
+RECRUITER = ("Companies",)
 ADMIN = ("Admins",)
 
 

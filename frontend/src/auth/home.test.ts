@@ -12,7 +12,7 @@ describe('homeFor', () => {
   })
 
   it('sends a company to the company app', () => {
-    expect(homeFor(account(['Recruiters']))).toBe('/company')
+    expect(homeFor(account(['Companies']))).toBe('/company')
   })
 
   it('sends an applicant to the dashboard', () => {

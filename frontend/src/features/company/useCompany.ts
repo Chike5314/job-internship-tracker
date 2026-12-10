@@ -28,13 +28,19 @@ import { useAuth } from '@/auth/AuthProvider'
 import type { ApplicationStatus, InterviewMode } from '@/api/enums'
 import type { JobSummary, RecruiterApplication } from '@/api/types'
 
-/**
- * A recruiter account is the company: the Cognito subject is the companyId, so
- * nothing here has to be told which company it is working on.
- */
 export function useCompanyId(): string | undefined {
-  const { identity } = useAuth()
-  return identity?.userId
+  const { data } = useMyCompany()
+  return data?.company.companyId
+}
+
+export function useCompanyRole(): 'OWNER' | 'RECRUITER' | 'VIEWER' | undefined {
+  const { data } = useMyCompany()
+  return data?.company.membershipRole
+}
+
+export function useCanWriteCompany(): boolean {
+  const role = useCompanyRole()
+  return role === 'OWNER' || role === 'RECRUITER'
 }
 
 export function useMyCompany() {

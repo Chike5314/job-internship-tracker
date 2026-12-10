@@ -234,6 +234,8 @@ export interface Notification {
 
 /** From _public_view(full=True) in company_service/handler.py. */
 export interface CompanyFull extends CompanySnippet {
+  /** The active team role for the login reading this record. */
+  membershipRole?: 'OWNER' | 'RECRUITER' | 'VIEWER'
   contactEmail: string
   createdAt: string
   /** A presigned link, not a key: the API swaps the key for one on read. */

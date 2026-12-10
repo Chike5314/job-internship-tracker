@@ -1,7 +1,7 @@
 """Cognito triggers that put an account into its group.
 
 FR-1.2. A self registering individual belongs in Applicants and a self
-registering company belongs in Recruiters, and that membership has to be in the
+registering company belongs in Companies, and that membership has to be in the
 token because FR-1.4 checks authorisation from the group claims and nothing else.
 
 Two triggers are used rather than one, because neither covers the whole picture
@@ -30,11 +30,15 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 APPLICANTS = "Applicants"
-RECRUITERS = "Recruiters"
+COMPANIES = "Companies"
 ADMINS = "Admins"
 
 # The value the sign up form writes to custom:accountType.
 COMPANY_MARKERS = {"company", "recruiter", "employer"}
+
+
+def _known_groups() -> tuple:
+    return APPLICANTS, COMPANIES, ADMINS
 
 
 @functools.lru_cache(maxsize=1)
@@ -49,7 +53,9 @@ def _intended_group(attributes: Dict[str, Any]) -> str:
     the applicant group can neither publish a posting nor moderate anything.
     """
     declared = str(attributes.get("custom:accountType", "")).strip().lower()
-    return RECRUITERS if declared in COMPANY_MARKERS else APPLICANTS
+    if declared in COMPANY_MARKERS:
+        return COMPANIES
+    return APPLICANTS
 
 
 def _current_groups(user_pool_id: str, username: str) -> List[str]:
@@ -86,7 +92,7 @@ def lambda_handler(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     if source.startswith("PostConfirmation_"):
         groups = _current_groups(user_pool_id, username)
-        if not any(group in (APPLICANTS, RECRUITERS, ADMINS) for group in groups):
+        if not any(group in _known_groups() for group in groups):
             _add_to_group(user_pool_id, username, _intended_group(attributes))
         return event
 
@@ -100,7 +106,7 @@ def _decorate_token(
     event: Dict[str, Any], user_pool_id: str, username: str, attributes: Dict[str, Any]
 ) -> Dict[str, Any]:
     groups = _current_groups(user_pool_id, username)
-    known = [group for group in groups if group in (APPLICANTS, RECRUITERS, ADMINS)]
+    known = [group for group in groups if group in _known_groups()]
 
     if not known:
         intended = _intended_group(attributes)
