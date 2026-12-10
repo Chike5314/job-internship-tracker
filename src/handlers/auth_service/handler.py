@@ -5,6 +5,7 @@ Routes
     POST   /profile
     POST   /profile/upload-url
     POST   /profile/cvs
+    PATCH  /profile/consents
     GET    /profile/cvs
 
 FR-1.6 is handled here rather than in a Cognito trigger. The first authenticated
@@ -38,6 +39,19 @@ router = Router("auth-service")
 PROFILE_UPLOAD_KINDS = {"cv", "transcript", "profilePicture"}
 DEGREE_LEVELS = {"HND", "BACHELORS", "MASTERS", "DOCTORATE", "OTHER"}
 
+# Consent fields that applicants can control independently.
+CONSENT_FIELDS = {"discoverable", "representedByPartner", "aiScoring"}
+CONSENT_DEFAULTS = {
+    "discoverable": False,
+    "representedByPartner": False,
+    "aiScoring": False,
+}
+CONSENT_TIMESTAMP_FIELDS = {
+    "discoverable": "discoverableAt",
+    "representedByPartner": "representedByPartnerAt",
+    "aiScoring": "aiScoringAt",
+}
+
 
 def _ensure_user_record(caller: Caller) -> Dict[str, Any]:
     """FR-1.6. Create the Users record the first time this account is seen."""
@@ -52,8 +66,10 @@ def _ensure_user_record(caller: Caller) -> Dict[str, Any]:
         "role": "ADMIN" if caller.is_admin else "APPLICANT",
         "fullName": caller.name or caller.email.split("@")[0],
         "cvs": [],
+        "consents": dict(CONSENT_DEFAULTS),
         "createdAt": now_iso(),
     }
+    item["discoveryStatus"] = "CLOSED"
     table.put_item(Item=item, ConditionExpression="attribute_not_exists(userId)")
     return item
 
@@ -237,6 +253,80 @@ def _cv_view(entry: Dict[str, Any]) -> Dict[str, Any]:
     return {**entry, "downloadUrl": storage.presigned_download(entry["s3Key"], entry.get("label"))}
 
 
+def _update_one_consent(applicant_id: str, field: str, value: bool) -> Dict[str, Any]:
+    table = dynamo.users()
+    timestamp = now_iso()
+    consents = dict(CONSENT_DEFAULTS)
+    consents[field] = value
+    consents[CONSENT_TIMESTAMP_FIELDS[field]] = timestamp
+
+    try:
+        return table.update_item(
+            Key={"userId": applicant_id},
+            UpdateExpression=(
+                "SET #consents = :consents"
+                + (", #discovery = :discovery" if field == "discoverable" else "")
+            ),
+            ConditionExpression="attribute_not_exists(#consents)",
+            ExpressionAttributeNames={
+                "#consents": "consents",
+                **({"#discovery": "discoveryStatus"} if field == "discoverable" else {}),
+            },
+            ExpressionAttributeValues={
+                ":consents": consents,
+                **({":discovery": "OPEN" if value else "CLOSED"} if field == "discoverable" else {}),
+            },
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        return table.update_item(
+            Key={"userId": applicant_id},
+            UpdateExpression=(
+                "SET #consents.#field = :value, #consents.#timestamp = :timestamp"
+                + (", #discovery = :discovery" if field == "discoverable" else "")
+            ),
+            ConditionExpression="attribute_exists(userId)",
+            ExpressionAttributeNames={
+                "#consents": "consents",
+                "#field": field,
+                "#timestamp": CONSENT_TIMESTAMP_FIELDS[field],
+                **({"#discovery": "discoveryStatus"} if field == "discoverable" else {}),
+            },
+            ExpressionAttributeValues={
+                ":value": value,
+                ":timestamp": timestamp,
+                **({":discovery": "OPEN" if value else "CLOSED"} if field == "discoverable" else {}),
+            },
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+
+
+@router.route("PATCH", "/profile/consents")
+def update_consents(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
+    """FR-2.11 and FR-18.6. Update only the consent choices supplied."""
+    caller = get_caller(event)
+    caller.require("Applicants")
+    body = parse_body(event)
+    errors = Errors()
+
+    for field in body:
+        if field not in CONSENT_FIELDS:
+            errors.add(field, "This consent cannot be changed here.")
+        elif not isinstance(body[field], bool):
+            errors.add(field, "Must be true or false.")
+    if not body:
+        errors.add("consents", "Choose at least one consent to update.")
+    errors.raise_if_any()
+
+    _ensure_user_record(caller)
+    profile: Dict[str, Any] = {}
+    for field, value in body.items():
+        profile = _update_one_consent(caller.user_id, field, value)
+    return ok({"profile": _presentable(profile)})
+
+
+
+
 def _presentable(profile: Dict[str, Any]) -> Dict[str, Any]:
     """S3 keys never leave the API as keys.
 
@@ -244,6 +334,9 @@ def _presentable(profile: Dict[str, Any]) -> Dict[str, Any]:
     object key, so the key is swapped for one here at the moment it is needed.
     """
     shown = {k: v for k, v in profile.items() if k not in ("profilePicUrl", "transcriptS3Key")}
+    consents = dict(CONSENT_DEFAULTS)
+    consents.update(profile.get("consents") or {})
+    shown["consents"] = consents
     if profile.get("profilePicUrl"):
         shown["profilePictureUrl"] = storage.presigned_download(profile["profilePicUrl"])
     if profile.get("transcriptS3Key"):
