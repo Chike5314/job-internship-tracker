@@ -140,6 +140,10 @@ export interface RecruiterApplication {
     academicInfo?: AcademicInfo
   }
   status: ApplicationStatus
+  matchScore?: number
+  matchStrengths?: string[]
+  matchGaps?: string[]
+  matchScoreState?: 'PENDING' | 'COMPLETE' | 'FAILED'
   statusHistory: StatusHistoryEntry[]
   appliedAt: string
   lastEditedAt?: string
@@ -190,6 +194,14 @@ export interface Profile {
   profilePictureUrl?: string
   hasTranscript?: boolean
   transcriptUrl?: string
+  consents: {
+    discoverable: boolean
+    representedByPartner: boolean
+    aiScoring: boolean
+    discoverableAt?: string
+    representedByPartnerAt?: string
+    aiScoringAt?: string
+  }
 }
 
 export interface Suggestion {
@@ -310,6 +322,7 @@ export interface PipelineRow {
   applicantName: string
   applicantEmail: string
   status: ApplicationStatus
+  matchScore?: number
   appliedAt: string
   /** When the application last moved, which is what time in stage counts from. */
   statusChangedAt: string

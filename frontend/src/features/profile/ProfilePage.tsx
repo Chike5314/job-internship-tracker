@@ -5,6 +5,7 @@ import { ErrorState } from '@/ui/ErrorState'
 import { ProfileForm } from './ProfileForm'
 import { TranscriptCard } from './TranscriptCard'
 import { useProfile } from './useProfile'
+import { ConsentToggle } from './ConsentToggle'
 
 export function ProfilePage() {
   const { data, isLoading, isError } = useProfile()
@@ -17,6 +18,16 @@ export function ProfilePage() {
       {data && (
         <div style={{ display: 'grid', gap: 'var(--space-5)' }}>
           <ProfileForm profile={data.profile} />
+          <section className="glass-soft" style={{ padding: 'var(--space-4)' }}>
+            <h2 className="t-title-sm">Your choices</h2>
+            {([
+              ['discoverable', 'Discoverable by companies', 'Allow companies to find your profile.'],
+              ['representedByPartner', 'Represented by a talent partner', 'Allow a talent partner to represent you.'],
+              ['aiScoring', 'AI application scoring', 'Allow AI to score how your applications match postings.'],
+            ] as const).map(([field, label, description]) => (
+              <ConsentToggle key={field} field={field} defaultValue={data.profile.consents[field]} label={label} description={description} />
+            ))}
+          </section>
           <TranscriptCard profile={data.profile} />
           <div className="glass-soft" style={{ padding: 'var(--space-4)' }}>
             <p className="t-body-sm">

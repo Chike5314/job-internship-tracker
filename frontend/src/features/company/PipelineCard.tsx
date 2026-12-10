@@ -74,6 +74,10 @@ export function PipelineCard({
           {unopened && <span className={styles.unopened} role="img" aria-label="Not opened yet" />}
         </span>
 
+        <span className={styles.foot}>
+          {row.matchScore != null ? `AI suggestion: ${row.matchScore}%` : row.status === 'SUBMITTED' ? 'Unscored' : ''}
+        </span>
+
         {interview && (
           <span
             className={[

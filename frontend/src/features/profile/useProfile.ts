@@ -4,6 +4,7 @@ import {
   createProfileUploadUrl,
   getProfile,
   listCvs,
+  updateConsents,
   updateProfile,
 } from '@/api/profile'
 import { putToPresignedUrl, resolveContentType } from '@/api/uploads'
@@ -24,6 +25,16 @@ export function useUpdateProfile() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (params: Parameters<typeof updateProfile>[0]) => updateProfile(params),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile.me() })
+    },
+  })
+}
+
+export function useUpdateConsents() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (params: Parameters<typeof updateConsents>[0]) => updateConsents(params),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.me() })
     },

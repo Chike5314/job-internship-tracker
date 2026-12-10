@@ -1033,6 +1033,9 @@ def _pipeline_row(application: Dict[str, Any], applicant: Optional[Dict[str, Any
             "lastEditedAt": application.get("lastEditedAt"),
             "isFinal": application.get("status") in FINAL_STATUSES,
             "interviewCount": len(application.get("interviews") or []),
+            "matchScore": application.get("matchScore"),
+            "matchStrengths": application.get("matchStrengths"),
+            "matchGaps": application.get("matchGaps"),
             "nextInterview": application.get(interview_calendar.SNAPSHOT_FIELD),
             # How far through its interview rounds the application is, so a
             # card between rounds can say so rather than showing nothing.
@@ -1073,6 +1076,7 @@ def _applicant_row(
             "phone": profile.get("phone"),
             "skills": profile.get("skills") or [],
             "academicInfo": profile.get("academicInfo"),
+            "matchScores": [a.get("matchScore") for a in ordered if a.get("matchScore") is not None],
             "applicationCount": len(ordered),
             "firstAppliedAt": ordered[0].get("appliedAt") if ordered else None,
             "lastActivityAt": max([m for m in moments if m], default=None),

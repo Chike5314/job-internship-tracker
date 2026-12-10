@@ -342,6 +342,13 @@ export function DrawerContent({
             reading exactly what was sent.
           </p>
         )}
+        <p className={styles.edited}>
+          {application.matchScore != null
+            ? `AI suggestion: ${application.matchScore}%`
+            : application.matchScoreState === 'PENDING'
+              ? 'AI score pending'
+              : 'Unscored'}
+        </p>
       </header>
 
       <div className={styles.body}>

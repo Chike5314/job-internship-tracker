@@ -5,21 +5,27 @@ Routes
     POST   /profile
     POST   /profile/upload-url
     POST   /profile/cvs
-    PATCH  /profile/consents
     GET    /profile/cvs
     GET    /profile/cvs/{cvId}/suggestions
     PATCH  /profile/suggestions/accept
+    PATCH  /profile/consents
 
 FR-1.6 is handled here rather than in a Cognito trigger. The first authenticated
 call from an account finds no record and creates one, which covers applicants
 arriving through Google federation as well as those who signed up with a
 password.
 
+FR-2.11 and FR-18.4. Three separate profile consents: discoverable (profile
+visibility), representedByPartner (talent partner representation), and aiScoring
+(application AI scoring). Applicants can opt out of any consent at any time.
+
 FR-2.9 and FR-17.4. Parsed CV details are offered as suggestions; only the
 items the applicant explicitly accepts are written to the profile, and unrelated
 profile fields are left untouched.
 """
 from typing import Any, Dict, List
+
+from boto3.dynamodb.conditions import Key
 
 from common import config, dynamo, parsing, storage
 from common.auth import Caller, get_caller
@@ -60,8 +66,14 @@ CONSENT_TIMESTAMP_FIELDS = {
     "representedByPartner": "representedByPartnerAt",
     "aiScoring": "aiScoringAt",
 }
-
-
+APPLICATION_SCORE_FIELDS = (
+    "matchScore",
+    "matchStrengths",
+    "matchGaps",
+    "matchScoreModelId",
+    "matchScorePromptVersion",
+    "matchScoredAt",
+)
 def _ensure_user_record(caller: Caller) -> Dict[str, Any]:
     """FR-1.6. Create the Users record the first time this account is seen."""
     table = dynamo.users()
@@ -443,6 +455,9 @@ def accept_suggestions(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     return ok({"profile": _presentable(profile), "accepted": changes})
 
 
+# ----------------------------------------------------------------------
+# Profile consent management (FR-2.11, FR-18.6)
+# ----------------------------------------------------------------------
 def _update_one_consent(applicant_id: str, field: str, value: bool) -> Dict[str, Any]:
     table = dynamo.users()
     timestamp = now_iso()
@@ -491,6 +506,26 @@ def _update_one_consent(applicant_id: str, field: str, value: bool) -> Dict[str,
         )["Attributes"]
 
 
+def _remove_application_scores(applicant_id: str) -> None:
+    """Remove only match-score data, preserving each application and its state."""
+    applications = dynamo.query_all(
+        dynamo.applications(),
+        key_condition=Key("applicantId").eq(applicant_id),
+        index_name="ApplicantIndex",
+        page_cap=1_000_000,
+    )
+    names = {f"#score{index}": field for index, field in enumerate(APPLICATION_SCORE_FIELDS)}
+    remove_fields = ", ".join(names)
+    for application in applications:
+        dynamo.applications().update_item(
+            Key={"applicationId": application["applicationId"]},
+            UpdateExpression=f"REMOVE {remove_fields}",
+            ConditionExpression="applicantId = :applicantId",
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues={":applicantId": applicant_id},
+        )
+
+
 @router.route("PATCH", "/profile/consents")
 def update_consents(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """FR-2.11 and FR-18.6. Update only the consent choices supplied."""
@@ -512,9 +547,10 @@ def update_consents(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     profile: Dict[str, Any] = {}
     for field, value in body.items():
         profile = _update_one_consent(caller.user_id, field, value)
+        if field == "aiScoring" and value is False:
+            _remove_application_scores(caller.user_id)
+
     return ok({"profile": _presentable(profile)})
-
-
 
 
 def _presentable(profile: Dict[str, Any]) -> Dict[str, Any]:
