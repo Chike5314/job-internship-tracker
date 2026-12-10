@@ -8,6 +8,7 @@ import { SignInPage } from '@/features/auth/SignInPage'
 import { SignUpPage } from '@/features/auth/SignUpPage'
 import { ConfirmSignUpPage } from '@/features/auth/ConfirmSignUpPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
+import { TeamInvitationAcceptPage } from '@/features/auth/TeamInvitationAcceptPage'
 import { BrowsePostingsPage } from '@/features/postings/BrowsePostingsPage'
 import { PostingDetailPage } from '@/features/postings/PostingDetailPage'
 import { ApplyPage } from '@/features/apply/ApplyPage'
@@ -209,6 +210,10 @@ export const router = createBrowserRouter([
             <ResetPasswordPage />
           </RedirectIfSignedIn>
         ),
+      },
+      {
+        path: '/team-invitations/:token/accept',
+        element: <TeamInvitationAcceptPage />,
       },
     ],
   },

@@ -251,6 +251,20 @@ may write, while Viewers may read postings, pipelines, applications, analytics
 and interviews. Non-members receive a 403. The frontend hides write controls for
 Viewers, but the backend checks are the ones that count.
 
+### Team invitations
+
+FR-15.3 invitations use a separate Invitations DynamoDB table. Each invitation
+holds a SHA-256 hash of its token, the organisation, the invited email, the role,
+an expiry and a status. The raw token comes from `secrets.token_urlsafe(32)`, is
+sent only in the SES email link, and is never stored. Invitations expire after
+seven days and become an active membership only when accepted by the Cognito
+account whose email matches.
+
+FR-15.4 role changes and removals update the live Members row, and handlers read
+membership on every protected request, so a removed or demoted member loses
+access at once. `protect_last_owner`, `change_member_role` and `remove_member`
+keep the FR-15.5 rule that a company always has at least one Owner.
+
 ## Decisions that shape the code
 
 Change any of these only deliberately. Each one was argued through and several

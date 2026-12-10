@@ -1,12 +1,15 @@
 """Company team membership and FR-15 organisation permissions."""
 
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
 
 from boto3.dynamodb.conditions import Key
 
 from common import dynamo
 from common.auth import Caller
-from common.errors import ForbiddenError
+from common.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from common.time_utils import now_iso
 
 OWNER = "OWNER"
@@ -14,9 +17,25 @@ RECRUITER = "RECRUITER"
 VIEWER = "VIEWER"
 ACTIVE = "ACTIVE"
 REMOVED = "REMOVED"
+INVITED = "INVITED"
+ACCEPTED = "ACCEPTED"
+EXPIRED = "EXPIRED"
 
 ROLES = {OWNER, RECRUITER, VIEWER}
 WRITE_ROLES = {OWNER, RECRUITER}
+INVITE_TTL_DAYS = 7
+
+
+def generate_invite_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def invite_token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def invite_expiry_epoch() -> int:
+    return int((datetime.now(timezone.utc) + timedelta(days=INVITE_TTL_DAYS)).timestamp())
 
 
 def ensure_member(
@@ -169,3 +188,147 @@ def require_team_write(caller: Caller, company_id: str) -> Dict:
     if membership.get("role") not in WRITE_ROLES:
         raise ForbiddenError("You do not have permission to change company data.")
     return membership
+
+
+def protect_last_owner(
+    company_id: str,
+    target_user_id: str,
+    *,
+    target_role: str,
+) -> None:
+    """FR-15.5. Keep at least one Owner when membership roles change."""
+    member = get_membership(company_id, target_user_id)
+    if not member:
+        raise ConflictError("That person is not an active member of the company.")
+
+    removes_ownership = target_role == REMOVED or target_role not in (OWNER,)
+    if not removes_ownership:
+        return
+
+    owners = dynamo.query_all(
+        dynamo.members(),
+        key_condition=Key("companyId").eq(company_id),
+        limit=100,
+    )
+    active_owners = [
+        row
+        for row in owners
+        if row.get("status") == ACTIVE and row.get("role") == OWNER
+    ]
+    if len(active_owners) == 1 and active_owners[0].get("userId") == target_user_id:
+        raise ConflictError("A company must keep at least one Owner.")
+
+
+def change_member_role(company_id: str, user_id: str, target_role: str) -> Dict:
+    """Apply a role change without removing the company's final Owner."""
+    if target_role not in ROLES:
+        raise ValueError("Unknown company team role.")
+    protect_last_owner(company_id, user_id, target_role=target_role)
+    dynamo.members().update_item(
+        Key={"companyId": company_id, "userId": user_id},
+        UpdateExpression="SET #role = :role",
+        ConditionExpression="#status = :active",
+        ExpressionAttributeNames={"#role": "role", "#status": "status"},
+        ExpressionAttributeValues={":role": target_role, ":active": ACTIVE},
+        ReturnValues="ALL_NEW",
+    )
+    return get_membership(company_id, user_id) or {}
+
+
+def remove_member(company_id: str, user_id: str) -> Dict:
+    """FR-15.4 and FR-15.5. End access while keeping the membership readable."""
+    protect_last_owner(company_id, user_id, target_role=REMOVED)
+    updated = dynamo.members().update_item(
+        Key={"companyId": company_id, "userId": user_id},
+        UpdateExpression="SET #status = :removed",
+        ConditionExpression="#status = :active",
+        ExpressionAttributeNames={"#status": "status"},
+        ExpressionAttributeValues={":removed": REMOVED, ":active": ACTIVE},
+        ReturnValues="ALL_NEW",
+    )
+    return dynamo.from_dynamo(updated["Attributes"])
+
+
+def create_invitation(
+    company_id: str,
+    invited_email: str,
+    role: str,
+    invited_by: str,
+) -> Dict:
+    if role not in ROLES:
+        raise ValueError("Unknown company team role.")
+
+    normalized_email = invited_email.strip().lower()
+    raw_token = generate_invite_token()
+    invitation = {
+        "invitationId": secrets.token_hex(16),
+        "companyId": company_id,
+        "invitedEmail": normalized_email,
+        "role": role,
+        "status": INVITED,
+        "invitedBy": invited_by,
+        "createdAt": now_iso(),
+        "expiresAt": invite_expiry_epoch(),
+        "tokenHash": invite_token_hash(raw_token),
+    }
+    dynamo.team_invitations().put_item(Item=invitation)
+    return {"invitation": dynamo.from_dynamo(invitation), "rawToken": raw_token}
+
+
+def find_invitation(raw_token: str) -> Dict:
+    if not raw_token:
+        raise NotFoundError("That team invitation is not valid.")
+    rows = dynamo.query_all(
+        dynamo.team_invitations(),
+        key_condition=Key("tokenHash").eq(invite_token_hash(raw_token)),
+        index_name="TokenHashIndex",
+        limit=2,
+    )
+    if len(rows) != 1:
+        raise NotFoundError("That team invitation is not valid.")
+    return rows[0]
+
+
+def accept_invitation(raw_token: str, caller: Caller) -> Dict:
+    invitation = find_invitation(raw_token)
+    now_epoch = int(datetime.now(timezone.utc).timestamp())
+
+    if invitation.get("status") != INVITED:
+        raise ConflictError("This team invitation has already been used.")
+    if int(invitation.get("expiresAt", 0)) <= now_epoch:
+        raise ConflictError("This team invitation has expired.")
+    if caller.email.strip().lower() != str(invitation.get("invitedEmail", "")).strip().lower():
+        raise ForbiddenError("This invitation belongs to a different email address.")
+
+    company_id = str(invitation["companyId"])
+    member = ensure_member(
+        company_id,
+        caller.user_id,
+        role=str(invitation["role"]),
+        invited_email=str(invitation["invitedEmail"]),
+        invited_by=str(invitation["invitedBy"]),
+    )
+
+    table = dynamo.team_invitations()
+    try:
+        updated = table.update_item(
+            Key={"invitationId": invitation["invitationId"]},
+            UpdateExpression="SET #status = :accepted, acceptedAt = :now, acceptedBy = :user",
+            ConditionExpression="#status = :invited",
+            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeValues={
+                ":accepted": ACCEPTED,
+                ":invited": INVITED,
+                ":now": now_iso(),
+                ":user": caller.user_id,
+            },
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        raise ConflictError("This team invitation has already been used.")
+
+    return {
+        "companyId": company_id,
+        "member": member,
+        "invitation": dynamo.from_dynamo(updated),
+    }

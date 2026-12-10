@@ -89,3 +89,20 @@ def admin_create_company(*, email: str, company_name: str) -> Dict[str, Any]:
         raise CognitoUnavailableError(str(exc)) from exc
 
     return {"userId": user_id, "username": username, "email": email}
+
+
+def admin_add_company_group(*, username: str) -> None:
+    """Add an accepted team member to the Companies Cognito group."""
+    if not config.USER_POOL_ID:
+        raise CognitoUnavailableError("no user pool is configured")
+
+    client = _idp()
+    try:
+        client.admin_add_user_to_group(
+            UserPoolId=config.USER_POOL_ID,
+            Username=username,
+            GroupName=COMPANIES,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("could not add a team member to the Companies group")
+        raise CognitoUnavailableError(str(exc)) from exc

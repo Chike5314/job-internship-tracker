@@ -7,6 +7,7 @@ USERS_TABLE = os.environ.get("USERS_TABLE", "")
 COMPANIES_TABLE = os.environ.get("COMPANIES_TABLE", "")
 ORGANISATIONS_TABLE = os.environ.get("ORGANISATIONS_TABLE", "")
 MEMBERS_TABLE = os.environ.get("MEMBERS_TABLE", "")
+TEAM_INVITATIONS_TABLE = os.environ.get("TEAM_INVITATIONS_TABLE", "")
 JOBS_TABLE = os.environ.get("JOBS_TABLE", "")
 APPLICATIONS_TABLE = os.environ.get("APPLICATIONS_TABLE", "")
 NOTIFICATIONS_TABLE = os.environ.get("NOTIFICATIONS_TABLE", "")
@@ -21,6 +22,7 @@ PARSING_SECRET_ARN = os.environ.get("PARSING_SECRET_ARN", "")
 ALLOWED_ORIGINS = [
     o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",") if o.strip()
 ]
+TEAM_INVITATION_BASE_URL = os.environ.get("TEAM_INVITATION_BASE_URL", "")
 
 # FR-5.5. Presigned URLs stop working fifteen minutes after they are issued.
 PRESIGNED_UPLOAD_TTL_SECONDS = 15 * 60
