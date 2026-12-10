@@ -39,6 +39,8 @@ def team_world(aws):
             "companyName": "Team Company",
             "contactEmail": "owner_1@example.com",
             "companyWebsiteUrl": "https://team.example.com",
+            "rccmNumber": "RC/DLA/2026/B/1234",
+            "niu": "M012345678901A",
         },
     )
     assert status == 201

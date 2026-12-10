@@ -8,7 +8,7 @@ from urllib.parse import unquote
 import boto3
 import pytest
 
-from conftest import call, event
+from conftest import add_verification_documents, call, event
 
 APPLICANT = ("Applicants",)
 RECRUITER = ("Companies",)
@@ -52,7 +52,12 @@ def posting(aws):
             "companyName": "Acme Engineering",
             "contactEmail": "co_1@example.com",
             "companyWebsiteUrl": "https://acme.example.com",
+            "rccmNumber": "RC/DLA/2026/B/1234",
+            "niu": "M012345678901A",
         },
+    )
+    document_ids = add_verification_documents(
+        company_handler(), "co_1", "co_1"
     )
     call(
         company_handler(),
@@ -61,7 +66,13 @@ def posting(aws):
         user="admin_1",
         groups=ADMIN,
         path={"id": "co_1"},
-        body={"verificationStatus": "VERIFIED"},
+        body={
+            "verificationStatus": "VERIFIED",
+            "documentDecisions": [
+                {"documentId": document_id, "decision": "APPROVED"}
+                for document_id in document_ids
+            ],
+        },
     )
     _, created = call(
         jobs_handler(),

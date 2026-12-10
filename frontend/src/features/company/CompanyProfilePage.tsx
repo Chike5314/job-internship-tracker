@@ -12,6 +12,7 @@ import { useToast } from '@/ui/ToastProvider'
 import { formatDate } from '@/lib/formatDate'
 import { CompanyLogoCard } from './CompanyLogoCard'
 import { CompanyMembersCard } from './CompanyMembersCard'
+import { VerificationDocumentsCard } from './VerificationDocumentsCard'
 import { useCanWriteCompany, useMyCompany, useUpdateCompany } from './useCompany'
 import styles from './CompanyProfilePage.module.css'
 
@@ -99,6 +100,9 @@ export function CompanyProfilePage() {
 
       <CompanyLogoCard companyName={company.companyName} logoUrl={company.logoUrl} canWrite={canWrite} />
       {canWrite && <CompanyMembersCard />}
+      {company.membershipRole === 'OWNER' && (
+        <VerificationDocumentsCard companyId={company.companyId} />
+      )}
 
       <form className={styles.form} onSubmit={onSubmit}>
         {!canWrite && (

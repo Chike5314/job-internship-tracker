@@ -3,7 +3,9 @@ import {
   acceptTeamInvitation,
   bulkUpdateStatus,
   changeCompanyMember,
+  completeVerificationDocumentUpload,
   createJob,
+  createVerificationDocumentUpload,
   exportPipeline,
   getCompanyAnalytics,
   getJobAnalytics,
@@ -12,14 +14,17 @@ import {
   listCompanyApplicants,
   listCompanyInterviews,
   listCompanyMembers,
+  listVerificationDocuments,
   inviteCompanyMember,
   listJobApplications,
   listMyJobs,
   removeCompanyMember,
   updateCompany,
   updateJob,
+  type VerificationDocumentType,
   type PostingDraft,
 } from '@/api/company'
+import { putToPresignedUrl, resolveContentType } from '@/api/uploads'
 import {
   changeApplicationStatus,
   reinstateApplication,
@@ -68,6 +73,44 @@ export function useUpdateCompany() {
     mutationFn: (changes: Parameters<typeof updateCompany>[1]) =>
       updateCompany(companyId ?? '', changes),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.company.mine() }),
+  })
+}
+
+export function useVerificationDocuments() {
+  const companyId = useCompanyId()
+  const role = useCompanyRole()
+  return useQuery({
+    queryKey: ['company', 'verification-documents', companyId ?? ''],
+    queryFn: () => listVerificationDocuments(companyId as string),
+    enabled: Boolean(companyId) && role === 'OWNER',
+  })
+}
+
+export function useUploadVerificationDocument() {
+  const companyId = useCompanyId()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      documentType,
+      file,
+    }: {
+      documentType: VerificationDocumentType
+      file: File
+    }) => {
+      const contentType = resolveContentType(file)
+      const upload = await createVerificationDocumentUpload(companyId ?? '', {
+        documentType,
+        fileName: file.name,
+        contentType,
+        fileSize: file.size,
+      })
+      await putToPresignedUrl(upload.uploadUrl, file, contentType)
+      return completeVerificationDocumentUpload(companyId ?? '', upload.documentId)
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: ['company', 'verification-documents', companyId ?? ''],
+      }),
   })
 }
 

@@ -17,6 +17,7 @@ it, which is why the partition key here is the Cognito subject identifier.
 from typing import Any, Dict, List, Optional
 
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
 from common import (
     alerts,
@@ -27,6 +28,7 @@ from common import (
     notifications,
     storage,
     team,
+    verification,
 )
 from common.access import assert_can_read_company, assert_owns_company, get_company
 from common.auth import get_caller
@@ -46,6 +48,7 @@ from common.validation import (
     require_enum,
     require_https_url,
     require_string,
+    validate_verification_upload_request,
 )
 
 router = Router("company-service")
@@ -82,6 +85,8 @@ def register_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     company_name = require_string(errors, body, "companyName", max_length=200)
     contact_email = require_email(errors, body, "contactEmail")
     website = require_https_url(errors, body, "companyWebsiteUrl")
+    rccm_number = require_string(errors, body, "rccmNumber", max_length=100)
+    niu = require_string(errors, body, "niu", max_length=100)
     errors.raise_if_any()
 
     item = {
@@ -90,6 +95,8 @@ def register_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         "companyName": company_name,
         "contactEmail": contact_email,
         "companyWebsiteUrl": website,
+        "rccmNumber": rccm_number,
+        "niu": niu,
         "verificationStatus": PENDING,
         "createdAt": now_iso(),
     }
@@ -179,6 +186,114 @@ def company_logo_upload_url(event: Dict[str, Any], _context: Any) -> Dict[str, A
     return created(storage.presigned_upload(key, body.get("contentType")))
 
 
+@router.route("POST", "/companies/{id}/verification-documents")
+def create_verification_document_upload(
+    event: Dict[str, Any], _context: Any
+) -> Dict[str, Any]:
+    caller = get_caller(event)
+    caller.require("Companies")
+    company_id = path_param(event, "id")
+    membership = team.require_team_read(caller, company_id)
+    if membership.get("role") != team.OWNER:
+        raise ForbiddenError("Only a company Owner can upload verification documents.")
+
+    company = get_company(company_id)
+    company_id = str(company["companyId"])
+    body = parse_body(event)
+    errors = Errors()
+    file_info = validate_verification_upload_request(
+        errors,
+        body,
+        max_bytes=config.MAX_UPLOAD_BYTES,
+    )
+    errors.raise_if_any()
+    upload = verification.create_upload(
+        company_id,
+        str(file_info["documentType"]),
+        file_info["fileName"],
+        file_info["contentType"],
+        int(file_info["fileSize"]),
+        caller.user_id,
+    )
+    return created(upload)
+
+
+@router.route("POST", "/companies/{id}/verification-documents/{documentId}/complete")
+def complete_verification_document_upload(
+    event: Dict[str, Any], _context: Any
+) -> Dict[str, Any]:
+    caller = get_caller(event)
+    caller.require("Companies")
+    company_id = path_param(event, "id")
+    membership = team.require_team_read(caller, company_id)
+    if membership.get("role") != team.OWNER:
+        raise ForbiddenError("Only a company Owner can complete verification uploads.")
+
+    company_id = str(get_company(company_id)["companyId"])
+    document = verification.get_document(
+        company_id, path_param(event, "documentId")
+    )
+    key = str(document.get("s3Key", ""))
+    verification.assert_company_key(company_id, key)
+    try:
+        head = storage.head_object(key)
+    except ClientError as error:
+        code = str(error.response.get("Error", {}).get("Code", ""))
+        if code in {"404", "NoSuchKey", "NotFound"}:
+            raise ConflictError("The verification file has not reached storage yet.")
+        raise
+    updated = verification.mark_uploaded(
+        company_id, str(document["documentId"]), head
+    )
+    return ok({"document": verification.public_view(updated)})
+
+
+@router.route("GET", "/companies/{id}/verification-documents")
+def list_verification_documents(
+    event: Dict[str, Any], _context: Any
+) -> Dict[str, Any]:
+    caller = get_caller(event)
+    caller.require("Companies", "Admins")
+    company_id = path_param(event, "id")
+    _require_verification_read(caller, company_id)
+    company_id = str(get_company(company_id)["companyId"])
+    documents = [
+        verification.public_view(item)
+        for item in verification.list_documents(company_id)
+        if item.get("documentStatus") != verification.PENDING_UPLOAD
+    ]
+    return ok({"companyId": company_id, "documents": documents})
+
+
+@router.route(
+    "GET",
+    "/companies/{id}/verification-documents/{documentId}/download-url",
+)
+def verification_document_download_url(
+    event: Dict[str, Any], _context: Any
+) -> Dict[str, Any]:
+    caller = get_caller(event)
+    caller.require("Companies", "Admins")
+    company_id = path_param(event, "id")
+    _require_verification_read(caller, company_id)
+    company_id = str(get_company(company_id)["companyId"])
+    document = verification.get_document(
+        company_id, path_param(event, "documentId")
+    )
+    if document.get("documentStatus") != verification.UPLOADED:
+        raise ConflictError("That verification file is not available.")
+    key = str(document.get("s3Key", ""))
+    verification.assert_company_key(company_id, key)
+    return ok(
+        {
+            "downloadUrl": storage.presigned_download(
+                key, str(document.get("fileName", "")), inline=True
+            ),
+            "expiresInSeconds": config.PRESIGNED_DOWNLOAD_TTL_SECONDS,
+        }
+    )
+
+
 @router.route("GET", "/companies/{id}")
 def get_company_details(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
     """FR-4.3. The website and map link an applicant uses to judge a posting.
@@ -219,6 +334,12 @@ def update_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
         changes["companyWebsiteUrl"] = require_https_url(errors, body, "companyWebsiteUrl")
     if "contactEmail" in body:
         changes["contactEmail"] = require_email(errors, body, "contactEmail")
+    if "rccmNumber" in body:
+        changes["rccmNumber"] = require_string(
+            errors, body, "rccmNumber", max_length=100
+        )
+    if "niu" in body:
+        changes["niu"] = require_string(errors, body, "niu", max_length=100)
     if "officeAddress" in body:
         changes["officeAddress"] = optional_string(body, "officeAddress", max_length=500)
     if "googleMapsUrl" in body:
@@ -232,7 +353,7 @@ def update_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
     identity_changed = any(
         field in changes and changes[field] != company.get(field)
-        for field in ("companyName", "companyWebsiteUrl")
+        for field in ("companyName", "companyWebsiteUrl", "rccmNumber", "niu")
     )
     was_verified = company.get("verificationStatus") == VERIFIED
     remove_fields = []
@@ -256,11 +377,12 @@ def update_company(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
 
 @router.route("PATCH", "/companies/{id}/status")
 def set_verification_status(event: Dict[str, Any], _context: Any) -> Dict[str, Any]:
-    """FR-9.1, FR-9.2 and FR-9.4.
+    """FR-9.1, FR-9.2, FR-9.4, FR-9.10 and FR-16.5.
 
     Suspension unpublishes the account's active postings immediately, because a
     badge that says suspended while the postings stay visible would not be a
-    moderation action at all.
+    moderation action at all. Evidence decisions and the company review are
+    committed together so the audit cannot show a partial outcome.
     """
     caller = get_caller(event)
     caller.require("Admins")
@@ -283,26 +405,61 @@ def set_verification_status(event: Dict[str, Any], _context: Any) -> Dict[str, A
             {"currentStatus": current, "allowedNext": sorted(ADMIN_TRANSITIONS.get(current, set()))},
         )
 
-    note = optional_string(body, "note", max_length=500) or ""
+    if target == REJECTED:
+        note = require_string(errors, body, "note", max_length=500) or ""
+    else:
+        note = optional_string(body, "note", max_length=500) or ""
+    errors.raise_if_any()
+
+    requires_document_review = target in (VERIFIED, REJECTED) and current in (
+        PENDING,
+        REJECTED,
+    )
+    document_decisions = None
+    if requires_document_review:
+        document_decisions = verification.prepare_admin_review(
+            company_id, body.get("documentDecisions")
+        )
+        if target == VERIFIED:
+            verification.validate_company_approval(company_id, document_decisions)
+    elif "documentDecisions" in body:
+        raise ValidationError("Document decisions are only accepted during company verification review.")
+
+    reviewed_at = now_iso()
+    history_entry = {
+        "from": current,
+        "to": target,
+        "by": caller.user_id,
+        "note": note,
+        "timestamp": reviewed_at,
+    }
+    if document_decisions is not None:
+        history_entry["documentDecisions"] = [
+            {
+                "documentId": item["documentId"],
+                "decision": item["decision"],
+                "note": item.get("note", ""),
+                "reviewedBy": caller.user_id,
+                "reviewedAt": reviewed_at,
+            }
+            for item in document_decisions
+        ]
+
     changes: Dict[str, Any] = {
         "verificationStatus": target,
-        "verifiedBy": caller.user_id,
-        "verifiedAt": now_iso(),
         "moderationNote": note,
         # FR-9.4. Appended rather than written over, so a second decision does
         # not erase the reason given for the first one. An account that was
         # suspended and later restored should still show why it was suspended.
         "moderationHistory": list(company.get("moderationHistory") or [])
-        + [
-            {
-                "from": current,
-                "to": target,
-                "by": caller.user_id,
-                "note": note,
-                "timestamp": now_iso(),
-            }
-        ],
+        + [history_entry],
     }
+    remove_fields = []
+    if target == VERIFIED:
+        changes["verifiedBy"] = caller.user_id
+        changes["verifiedAt"] = reviewed_at
+    elif target == REJECTED:
+        remove_fields = ["verifiedBy", "verifiedAt"]
 
     # FR-8.2. The alert subscription follows the account's standing, so a
     # suspended account stops receiving application alerts along with everything
@@ -315,7 +472,18 @@ def set_verification_status(event: Dict[str, Any], _context: Any) -> Dict[str, A
         if alerts.unsubscribe(company.get("alertSubscriptionArn")):
             changes["alertSubscriptionArn"] = ""
 
-    updated = _apply(company_id, changes)
+    if document_decisions is not None:
+        updated = verification.record_admin_decision(
+            company_id,
+            document_decisions,
+            caller.user_id,
+            expected_status=current,
+            company_changes=changes,
+            remove_fields=remove_fields,
+            reviewed_at=reviewed_at,
+        )
+    else:
+        updated = _apply(company_id, changes, remove_fields)
 
     unpublished = 0
     if target in (SUSPENDED, REJECTED):
@@ -732,6 +900,8 @@ def _public_view(company: Dict[str, Any], *, full: bool) -> Dict[str, Any]:
         view.update(
             {
                 "contactEmail": company.get("contactEmail"),
+                "rccmNumber": company.get("rccmNumber"),
+                "niu": company.get("niu"),
                 "verifiedAt": company.get("verifiedAt"),
                 "verifiedBy": company.get("verifiedBy"),
                 "moderationNote": company.get("moderationNote"),
@@ -740,9 +910,21 @@ def _public_view(company: Dict[str, Any], *, full: bool) -> Dict[str, Any]:
                 "moderationHistory": company.get("moderationHistory"),
                 "createdByAdmin": company.get("createdByAdmin"),
                 "createdAt": company.get("createdAt"),
+                "preScreenStatus": company.get("preScreenStatus", "NOT_RUN"),
+                "preScreenFindings": company.get("preScreenFindings", []),
             }
         )
     return {k: v for k, v in view.items() if v is not None}
+
+
+def _require_verification_read(caller, company_id: str) -> None:
+    if caller.is_admin:
+        return
+    membership = team.require_team_read(caller, company_id)
+    if membership.get("role") != team.OWNER:
+        raise ForbiddenError(
+            "Only a platform admin or company Owner can read verification documents."
+        )
 
 
 lambda_handler = api_handler(router)

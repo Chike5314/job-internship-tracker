@@ -82,6 +82,7 @@ class ApplicationStack(cdk.Stack):
             "ORGANISATIONS_TABLE": persistence.organisations_table.table_name,
             "MEMBERS_TABLE": persistence.members_table.table_name,
             "TEAM_INVITATIONS_TABLE": persistence.invitations_table.table_name,
+            "VERIFICATION_DOCUMENTS_TABLE": persistence.verification_documents_table.table_name,
             "JOBS_TABLE": persistence.jobs_table.table_name,
             "APPLICATIONS_TABLE": persistence.applications_table.table_name,
             "NOTIFICATIONS_TABLE": persistence.notifications_table.table_name,
@@ -161,6 +162,7 @@ class ApplicationStack(cdk.Stack):
         organisations = persistence.organisations_table
         members = persistence.members_table
         invitations = persistence.invitations_table
+        verification_documents = persistence.verification_documents_table
         jobs = persistence.jobs_table
         applications = persistence.applications_table
         notifications = persistence.notifications_table
@@ -179,6 +181,13 @@ class ApplicationStack(cdk.Stack):
         users.grant_read_data(self.company_fn)
         notifications.grant_read_write_data(self.company_fn)
         applications.grant_read_data(self.company_fn)
+        verification_documents.grant_read_write_data(self.company_fn)
+        self.company_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:GetObject", "s3:PutObject"],
+                resources=[bucket.arn_for_objects("company-verification/*")],
+            )
+        )
         # Managing each company's filtered subscription to the alert topic, and
         # creating a recruiter account when an admin onboards a company by hand.
         self.recruiter_topic.grant_publish(self.company_fn)
@@ -356,6 +365,11 @@ class ApplicationStack(cdk.Stack):
         # whole reason these exist separately.
         route("/companies/mine", "GET", self.company_fn)
         route("/companies/logo-upload-url", "POST", self.company_fn)
+        route("/companies/{id}/verification-documents", "GET", self.company_fn)
+
+        route("/companies/{id}/verification-documents", "POST", self.company_fn)
+        route("/companies/{id}/verification-documents/{documentId}/complete", "POST", self.company_fn)
+        route("/companies/{id}/verification-documents/{documentId}/download-url", "GET", self.company_fn)
         route("/companies/{id}/members", "GET", self.company_fn)
         route("/companies/{id}/members", "POST", self.company_fn)
         route("/companies/{id}/members/{userId}", "PATCH", self.company_fn)

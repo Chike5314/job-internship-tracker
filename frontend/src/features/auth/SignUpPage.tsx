@@ -158,6 +158,8 @@ function CompanySignUp() {
   const [companyWebsiteUrl, setCompanyWebsiteUrl] = useState('')
   const [officeAddress, setOfficeAddress] = useState('')
   const [googleMapsUrl, setGoogleMapsUrl] = useState('')
+  const [rccmNumber, setRccmNumber] = useState('')
+  const [niu, setNiu] = useState('')
   const [attempted, setAttempted] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -172,6 +174,8 @@ function CompanySignUp() {
         (HTTPS_SITE.test(companyWebsiteUrl.trim())
           ? undefined
           : 'Enter a full https:// address, for example https://yourcompany.cm'),
+      rccmNumber: required(rccmNumber),
+      niu: required(niu),
       googleMapsUrl:
         googleMapsUrl.trim() && !/^https:\/\//i.test(googleMapsUrl.trim())
           ? 'Paste the full link from Google Maps.'
@@ -200,6 +204,8 @@ function CompanySignUp() {
             companyName,
             contactEmail,
             companyWebsiteUrl,
+            rccmNumber,
+            niu,
             officeAddress: officeAddress || undefined,
             googleMapsUrl: googleMapsUrl || undefined,
           },
@@ -270,6 +276,30 @@ function CompanySignUp() {
               placeholder="https://"
               value={companyWebsiteUrl}
               onChange={(event) => setCompanyWebsiteUrl(event.target.value)}
+            />
+          )}
+        </Field>
+
+        <Field label="RCCM number" error={errors.rccmNumber}>
+          {(props) => (
+            <Input
+              {...props}
+              className={styles.input}
+              autoComplete="off"
+              value={rccmNumber}
+              onChange={(event) => setRccmNumber(event.target.value)}
+            />
+          )}
+        </Field>
+
+        <Field label="NIU" error={errors.niu}>
+          {(props) => (
+            <Input
+              {...props}
+              className={styles.input}
+              autoComplete="off"
+              value={niu}
+              onChange={(event) => setNiu(event.target.value)}
             />
           )}
         </Field>

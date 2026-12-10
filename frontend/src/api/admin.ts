@@ -1,6 +1,7 @@
 import { http } from './http'
 import type { VerificationStatus } from './enums'
 import type { AdminOverview, CompanyFull, CompanySnippet, JobSummary } from './types'
+import type { VerificationDocumentDecision } from './company'
 
 /**
  * The admin routes, all behind the Admins group at the gateway (FR-9). An admin
@@ -31,7 +32,11 @@ export function listCompaniesByStatus(
  */
 export function setCompanyStatus(
   companyId: string,
-  params: { verificationStatus: VerificationStatus; note?: string },
+  params: {
+    verificationStatus: VerificationStatus
+    note?: string
+    documentDecisions?: VerificationDocumentDecision[]
+  },
 ): Promise<{ company: CompanyFull; postingsUnpublished: number }> {
   return http.patch(`/companies/${companyId}/status`, { body: params })
 }

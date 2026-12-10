@@ -238,6 +238,8 @@ export interface CompanyFull extends CompanySnippet {
   membershipRole?: 'OWNER' | 'RECRUITER' | 'VIEWER'
   contactEmail: string
   createdAt: string
+  rccmNumber?: string
+  niu?: string
   /** A presigned link, not a key: the API swaps the key for one on read. */
   logoUrl?: string
   officeAddress?: string
@@ -281,6 +283,13 @@ export interface ModerationEntry {
   by: string
   timestamp: string
   note?: string
+  documentDecisions?: {
+    documentId: string
+    decision: 'APPROVED' | 'REJECTED'
+    note?: string
+    reviewedBy: string
+    reviewedAt: string
+  }[]
 }
 
 /** From _pipeline_row in jobs_service/handler.py. The pipeline deliberately

@@ -222,6 +222,13 @@ Two things worth knowing before touching this code again:
   account directly, and a platform overview. Moderation decisions append to a
   history rather than overwriting.
 - Company interview calendar on a sparse GSI.
+- Company verification evidence (FR-16.1 to FR-16.3). RCCM and NIU are stored
+  on the company record, and Owners upload evidence under
+  `company-verification/<companyId>/...`. Platform admins and company Owners get
+  backend-authorized presigned reads. The admin records a decision on each
+  document, and the item decisions and the company's new standing are written
+  together. Pre-screen results carry `NOT_RUN` until document extraction is
+  connected.
 - 150 tests in two layers: unit tests over the pure rules, and integration tests
   running the real handlers against moto with DynamoDB and its indexes, S3, SQS,
   SNS, SES and Cognito standing up in process.

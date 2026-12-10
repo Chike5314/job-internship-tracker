@@ -27,6 +27,23 @@ INTERVIEW_MODES = {"ONSITE", "ONLINE"}
 
 ALLOWED_DOCUMENT_EXTENSIONS = {"pdf", "doc", "docx"}
 ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png"}
+VERIFICATION_DOCUMENT_TYPES = {
+    "RCCM_CERTIFICATE",
+    "NIU_ATTESTATION",
+    "NIU_TAXPAYER_CARD",
+    "ADDRESS_LOCATION_PLAN",
+    "ADDRESS_LEASE",
+    "ADDRESS_ENEO_BILL",
+    "ADDRESS_CAMWATER_BILL",
+}
+_VERIFICATION_CONTENT_TYPES = {
+    "pdf": "application/pdf",
+    "doc": "application/msword",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+}
 
 
 class Errors:
@@ -286,6 +303,45 @@ def validate_upload_request(
         errors.add("fileSize", "Files must be ten megabytes or smaller.")
 
     return {"fileName": file_name, "extension": extension, "fileSize": size}
+
+
+def validate_verification_upload_request(
+    errors: Errors,
+    data: Dict[str, Any],
+    *,
+    max_bytes: int,
+) -> Dict[str, Any]:
+    file_name = require_string(errors, data, "fileName", max_length=255) or ""
+    document_type = require_enum(
+        errors, data, "documentType", VERIFICATION_DOCUMENT_TYPES
+    )
+    content_type = require_string(errors, data, "contentType", max_length=128) or ""
+    content_type = content_type.lower()
+    extension = file_extension(file_name)
+    expected_content_type = _VERIFICATION_CONTENT_TYPES.get(extension)
+    if not expected_content_type:
+        errors.add(
+            "fileName",
+            "Allowed file types are " + ", ".join(sorted(_VERIFICATION_CONTENT_TYPES)) + ".",
+        )
+    elif content_type != expected_content_type:
+        errors.add("contentType", "The content type must match the file extension.")
+
+    raw_size = data.get("fileSize")
+    file_size: Optional[int] = None
+    if isinstance(raw_size, bool) or not isinstance(raw_size, int):
+        errors.add("fileSize", "A file size in bytes is required.")
+    elif raw_size < 1 or raw_size > max_bytes:
+        errors.add("fileSize", f"Files must be between 1 byte and {max_bytes} bytes.")
+    else:
+        file_size = raw_size
+
+    return {
+        "documentType": document_type,
+        "fileName": file_name,
+        "contentType": content_type,
+        "fileSize": file_size,
+    }
 
 
 def coerce_bool(value: Any, default: bool = False) -> bool:
