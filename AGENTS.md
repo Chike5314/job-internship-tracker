@@ -53,10 +53,10 @@ Jira holds the planning level: sprints, epics and user stories. GitHub holds the
 work level: every task is an issue in this repository.
 
 - **Do not create Jira sub-tasks.** Break a story into task issues on GitHub instead.
-- **Create a task with the Task issue template.** Its title starts with the story key (`SCRUM-<number> Imperative summary`), and it carries the `task` label and one area label (`backend`, `frontend`, `infra`, `ai`, `documentation`).
+- **Chike creates and assigns task issues.** Work only on a task issue assigned to the developer you are helping. A task created for Chike uses the Task issue template: its title starts with the story key (`SCRUM-<number> Imperative summary`), and it carries the `task` label and one area label (`backend`, `frontend`, `infra`, `ai`, `documentation`).
 - **One task is one pull request.** Write each task so it can be finished and reviewed in twenty minutes to a few hours, with a "Done when" line a reviewer can check.
 - **Reference both.** Pull request titles, branches and commits carry the story key, and the pull request body closes the task issue.
-- **Leave Jira to people.** A tool never moves a story, closes a story or edits a sprint unless a person asked for exactly that. A story is done when all of its task issues are closed and its "Done when" line is true.
+- **Leave Jira to people, with one exception.** Claude, acting for Chike, moves a story to In Progress when the first pull request for one of its tasks is opened. No other tool moves a story, closes a story or edits a sprint unless a person asked for exactly that. A story is done when all of its task issues are closed and its "Done when" line is true.
 
 ## Rules that protect the system
 

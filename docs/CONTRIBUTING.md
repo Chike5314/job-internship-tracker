@@ -20,18 +20,21 @@ to Done. Jira has no sub-tasks.
 repository, each small enough for one pull request. A task issue is created from
 the Task template, is titled `SCRUM-<story number> Imperative summary`, carries the
 `task` label and one area label (`backend`, `frontend`, `infra`, `ai`, `documentation`), and
-names its story, what to do and a "done when" line. The assignee is whoever builds
-it.
+names its story, what to do and a "done when" line. Chike creates the task issues
+for every story and assigns each one to the person who builds it.
+
+**Story status in Jira** follows the pull requests. Claude moves a story to In
+Progress when the first pull request for one of its tasks is opened. Chike moves
+it to In Review and to Done.
 
 The two stay in step by hand and by the story key. The key in a branch name, a pull
 request title or an issue title attaches the work to its story in Jira.
 
 ## One task, one branch, one pull request
 
-1. If your story has no task issues yet, break it down: create one task issue per
-   piece of work that fits a single pull request. Take the first open task issue
-   in your name and assign it to yourself. Move the story to In Progress in Jira
-   when its first task starts.
+1. Pick the next open task issue assigned to you (Issues tab, "Assigned to me").
+   If a story of yours needs a task that does not exist yet, or a task is too big
+   for one pull request, ask Chike, who creates or splits the task issue.
 2. Branch from an up to date `dev` as `SCRUM-<number>-short-title`. A story with
    several tasks has several branches, one per task, each with its own short title.
 3. Build until the task's "done when" line is true, with tests.
@@ -39,8 +42,8 @@ request title or an issue title attaches the work to its story in Jira.
 5. Push, and open a pull request into `dev` with the title
    `SCRUM-<number> Imperative summary` and the line `Closes #<issue number>` in its
    description. CI and the smoke and sanity pipeline run on it.
-6. Request a review from Chike. Move the story to In Review in Jira when the last
-   task of the story has its pull request open.
+6. Request a review from Chike. Opening the pull request is what moves the story
+   to In Progress in Jira, so there is nothing to move by hand.
 7. Answer review comments with new commits on the same branch.
 8. Chike merges after approval and green checks. Nobody else merges, and
    nobody pushes to `dev`, `testing` or `main`. Merging closes the task issue.
@@ -48,7 +51,7 @@ request title or an issue title attaches the work to its story in Jira.
    requests that the regression pipeline must pass (`docs/CICD.md`, Branches).
    The pipeline deploys `main` to the development account. Check
    your change there. When every task issue of the story is closed and the story's
-   "done when" line is true, move the story to Done in Jira.
+   "done when" line is true, Chike moves the story to Done in Jira.
 
 ## Commits
 
