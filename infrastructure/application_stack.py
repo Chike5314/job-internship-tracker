@@ -333,6 +333,7 @@ class ApplicationStack(cdk.Stack):
         # Profile and CV library
         route("/profile", "GET", self.auth_fn)
         route("/profile", "POST", self.auth_fn)
+        route("/profile/consents", "PATCH", self.auth_fn)
         route("/profile/upload-url", "POST", self.auth_fn)
         route("/profile/cvs", "GET", self.auth_fn)
         route("/profile/cvs", "POST", self.auth_fn)
