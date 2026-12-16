@@ -41,7 +41,7 @@ again, so the three branches never disagree.
 | CI | Backend tests, CDK synth and frontend checks pass | Every pull request into `dev`, `testing` or `main`, and every push to `main` | `.github/workflows/ci.yml` |
 | Smoke and sanity tests | The build stands up, and the change works where it landed | Every pull request into `dev`, every push to `dev`, or by hand | `.github/workflows/smoke-sanity.yml` |
 | Regression tests | Nothing that already worked has broken | Every pull request into `testing` or `main`, every push to `testing`, nightly at 02:00 Douala time, or by hand | `.github/workflows/regression.yml` |
-| Deploy dev | The `jiat-dev-persistence` and `jiat-dev-application` stacks | CI passes on `main`, then Chike approves | `.github/workflows/deploy-dev.yml` |
+| Deploy dev | The `jiat-dev-persistence`, `jiat-dev-ai` and `jiat-dev-application` stacks | CI passes on `main`, then Chike approves | `.github/workflows/deploy-dev.yml` |
 | Frontend hosting | The React app | Any push to `main` | Amplify Hosting, in the frontend AWS account |
 
 The frontend and the backend deploy independently on purpose. The frontend changes
