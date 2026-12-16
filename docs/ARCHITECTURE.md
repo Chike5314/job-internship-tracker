@@ -47,7 +47,7 @@ in `cdk.json` name the Amplify domain.
 |---|---|---|---|
 | `jiat-dev-persistence` | `infrastructure/persistence_stack.py` | DynamoDB tables, documents bucket, Cognito user pool and groups, the identity trigger | Built. Phase 1 adds tables and the Companies group. |
 | `jiat-dev-application` | `infrastructure/application_stack.py` | Lambda functions, REST API, queues, topics, scheduled rules | Built. Later phases add functions and a WebSocket API. |
-| AI stack | `infrastructure/ai_stack.py` | `ai_service`, analysis queue and its DLQ, Bedrock and Textract permissions | Planned, Phase 1 (SCRUM-23) |
+| `jiat-dev-ai` | `infrastructure/ai_stack.py` | `ai_service`, analysis queue, its DLQ and an alarm on the DLQ, Bedrock and Textract permissions | Queue, DLQ and alarm built (SCRUM-23). Permissions and the off switch to come. |
 
 The stacks are split by whether a resource holds data that cannot be recreated.
 Everything in the persistence stack is retained outside development, and the
@@ -66,7 +66,7 @@ way: persistence, then AI and application.
 | processor_service | `src/handlers/processor_service/` | Submission queue consumer and scheduled sweeps | Version 1 |
 | identity_service | `src/handlers/identity_service/` | Cognito triggers that place an account in its group | Version 1 |
 | verification_service | (to create) | Verification documents and the admin queue | Phase 1 |
-| ai_service | (to create) | CV parsing, match scores, fraud scan, recommendations | Phase 1 |
+| ai_service | `src/handlers/ai_service/` | Analysis queue consumer: CV parsing, match scores, fraud scan, recommendations | Phase 1 |
 | messaging, placement, partner, community | (to create) | Later phases | Phases 2 to 4 |
 
 A handler dispatches through the small router in `src/common/router.py`. Shared

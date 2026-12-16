@@ -185,6 +185,10 @@ Two things worth knowing before touching this code again:
 - Two CDK stacks split by whether a resource holds data that cannot be
   recreated. `persistence_stack.py` retains everything outside development;
   `application_stack.py` is safe to destroy and redeploy.
+- A third stack, `ai_stack.py` (SCRUM-23), holds `ai_service` and its analysis
+  queue. A message failing three times moves to the analysis dead letter queue,
+  and an alarm fires on anything there. Like the application stack it is safe to
+  destroy and redeploy.
 - Five DynamoDB tables with the indexes from SRS section 4, the Applications
   stream, the Notifications TTL.
 - Private documents bucket with encryption and an exports lifecycle rule.
