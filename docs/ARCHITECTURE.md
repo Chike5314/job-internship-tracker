@@ -47,7 +47,7 @@ in `cdk.json` name the Amplify domain.
 |---|---|---|---|
 | `jiat-dev-persistence` | `infrastructure/persistence_stack.py` | DynamoDB tables, documents bucket, Cognito user pool and groups, the identity trigger | Built. Phase 1 adds tables and the Companies group. |
 | `jiat-dev-application` | `infrastructure/application_stack.py` | Lambda functions, REST API, queues, topics, scheduled rules | Built. Later phases add functions and a WebSocket API. |
-| `jiat-dev-ai` | `infrastructure/ai_stack.py` | `ai_service`, analysis queue, its DLQ and an alarm on the DLQ, Bedrock and Textract permissions | Queue, DLQ and alarm built (SCRUM-23). Permissions and the off switch to come. |
+| `jiat-dev-ai` | `infrastructure/ai_stack.py` | `ai_service`, analysis queue, its DLQ and an alarm on the DLQ, Bedrock and Textract permissions | Queue, DLQ and alarm built (SCRUM-23). Bedrock: one model from `bedrockModelId` in `cdk.json` (default `us.anthropic.claude-haiku-5-5`). Textract: CVs under `cvs/` only. Off switch to come. |
 
 The stacks are split by whether a resource holds data that cannot be recreated.
 Everything in the persistence stack is retained outside development, and the

@@ -44,6 +44,26 @@ class Config:
     # back, within the queue's four day retention.
     submission_consumer_enabled: bool = True
 
+    # The one Bedrock model ai_service may call, as the id it passes to Bedrock.
+    # A Claude model in us-east-1 is only reachable through a cross Region
+    # inference profile, so this is the profile id ("us." in front of the model
+    # id). The US profile keeps requests inside the United States.
+    bedrock_model_id: str = "us.anthropic.claude-haiku-5-5"
+
+    # The Regions that profile can route a request to from us-east-1. Bedrock
+    # checks the caller's permission on the model in whichever Region serves the
+    # request, so each one has to be named. AWS publishes the list on the
+    # model's card; GetInferenceProfile returns the current one.
+    bedrock_regions: List[str] = field(
+        default_factory=lambda: ["us-east-1", "us-east-2", "us-west-2"]
+    )
+
+    @property
+    def bedrock_foundation_model_id(self) -> str:
+        """The model id without the inference profile's geography prefix."""
+        head, _, rest = self.bedrock_model_id.partition(".")
+        return rest if head in ("us", "eu", "apac", "ca", "au", "jp", "global") else self.bedrock_model_id
+
     @property
     def prefix(self) -> str:
         return f"jiat-{self.stage}"
@@ -63,6 +83,10 @@ class Config:
         if isinstance(origins, str):
             origins = [o.strip() for o in origins.split(",") if o.strip()]
 
+        regions = ctx("bedrockRegions", ["us-east-1", "us-east-2", "us-west-2"])
+        if isinstance(regions, str):
+            regions = [r.strip() for r in regions.split(",") if r.strip()]
+
         return cls(
             stage=stage,
             region=ctx("region", "us-east-1"),
@@ -74,4 +98,6 @@ class Config:
             submission_consumer_enabled=str(
                 ctx("submissionConsumer", "on")
             ).strip().lower() not in ("off", "false", "0", "no"),
+            bedrock_model_id=ctx("bedrockModelId", "us.anthropic.claude-haiku-5-5"),
+            bedrock_regions=list(regions),
         )

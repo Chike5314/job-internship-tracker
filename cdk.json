@@ -19,6 +19,8 @@
     "googleClientSecretArn": "arn:aws:secretsmanager:us-east-1:400294419066:secret:jiat-dev/google-oauth-hmbrUe",
     "allowedOrigins": ["http://localhost:3000",  "https://main.dshlqks1zd51k.amplifyapp.com"],
     "userPoolDomainPrefix": "jiat-dev",
+    "bedrockModelId": "us.anthropic.claude-haiku-5-5",
+    "bedrockRegions": ["us-east-1", "us-east-2", "us-west-2"],
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
     "@aws-cdk/core:checkSecretUsage": true,
     "@aws-cdk/aws-iam:minimizePolicies": true,
