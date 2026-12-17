@@ -188,7 +188,12 @@ Two things worth knowing before touching this code again:
 - A third stack, `ai_stack.py` (SCRUM-23), holds `ai_service` and its analysis
   queue. A message failing three times moves to the analysis dead letter queue,
   and an alarm fires on anything there. Like the application stack it is safe to
-  destroy and redeploy.
+  destroy and redeploy. `ai_service` may invoke one Bedrock model,
+  `bedrockModelId` in `cdk.json` (Claude Haiku 5.5 through the US cross Region
+  inference profile), and read only `cvs/` in the documents bucket. Changing the
+  model means editing `bedrockModelId`, and `bedrockRegions` if the new profile
+  routes elsewhere. The model must be enabled once in the Bedrock console of the
+  account before the first call succeeds.
 - Five DynamoDB tables with the indexes from SRS section 4, the Applications
   stream, the Notifications TTL.
 - Private documents bucket with encryption and an exports lifecycle rule.
